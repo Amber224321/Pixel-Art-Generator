@@ -45,8 +45,3 @@ gradle createExe
 # 出力先: build/export-installer/
 gradle createInstaller
 ```
-
-## 補足
-
-- `build/` や `.gradle/` は `.gitignore` で除外しています。
-- 実行ファイル（`.exe`）を配布したい場合は、GitHub リポジトリの **Releases** にアップロードするのがおすすめです。
