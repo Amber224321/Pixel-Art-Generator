@@ -1,0 +1,117 @@
+/* Windows 95 Classic Desktop Theme (Sharp Corners + 3D Bevel) */
+.root {
+    -fx-font-family: 'MS UI Gothic', 'Segoe UI', 'Meiryo', sans-serif;
+    -app-bg: #c0c0c0;
+    -app-canvas-bg: #008080;
+    -app-surface: #c0c0c0;
+    -app-surface-elevated: #d4d0c8;
+    -app-card-bg: #c8c8c8;
+    -app-control-bg: #d4d0c8;
+    -app-control-hover: #dfdfdf;
+    -app-border: #808080;
+    -app-text: #000000;
+    -app-text-muted: #404040;
+    -app-icon: #000000;
+    -app-accent: #000080;
+    -app-accent-hover: #1030a0;
+    -app-accent-text: #ffffff;
+}
+
+.button,
+.toolbar-button,
+.icon-button {
+    -fx-border-color: #ffffff #404040 #404040 #ffffff;
+    -fx-border-width: 1.5;
+}
+
+.button:pressed,
+.toolbar-button:pressed,
+.icon-button:pressed {
+    -fx-border-color: #404040 #ffffff #ffffff #404040;
+}
+
+/* フラット系リンク・テキストボタン */
+.ghost-button,
+.mini-link-button,
+.zoom-readout-button {
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5;
+}
+
+.ghost-button:hover,
+.zoom-readout-button:hover {
+    -fx-background-color: #dfdfdf;
+    -fx-border-color: #ffffff #404040 #404040 #ffffff;
+    -fx-text-fill: #000000;
+}
+
+/* 左ツールバーボタン（常時立体表示・ホバー時は明るめホバーテクスチャ・押下/選択は凹み） */
+.retouch-tool-btn,
+.retouch-action-btn {
+    -fx-background-color: #d4d0c8;
+    -fx-border-color: #ffffff #404040 #404040 #ffffff;
+    -fx-border-width: 1.5;
+}
+
+.retouch-tool-btn .icon-path,
+.retouch-action-btn .icon-path {
+    -fx-stroke: #000000;
+}
+
+.retouch-tool-btn:hover,
+.retouch-action-btn:hover {
+    -fx-background-color: #e4e1db;
+    -fx-border-color: #ffffff #404040 #404040 #ffffff;
+}
+
+.retouch-tool-btn:hover .icon-path,
+.retouch-action-btn:hover .icon-path {
+    -fx-stroke: #000000;
+}
+
+.retouch-tool-btn:pressed,
+.retouch-action-btn:pressed {
+    -fx-background-color: #b8b8b8;
+    -fx-border-color: #404040 #ffffff #ffffff #404040;
+}
+
+.retouch-tool-btn:selected,
+.retouch-tool-btn:selected:hover {
+    -fx-background-color: #000080;
+    -fx-border-color: #404040 #ffffff #ffffff #404040;
+}
+
+.retouch-tool-btn:selected .icon-path,
+.retouch-tool-btn:selected:hover .icon-path {
+    -fx-stroke: #ffffff;
+}
+
+/* レイヤー3点ボタン（常時グレー立体ベベル、ホバー変化なし、押下のみ凹みベベル） */
+.layer-more-btn,
+.layer-more-btn:hover {
+    -fx-background-color: #d4d0c8;
+    -fx-border-color: #ffffff #404040 #404040 #ffffff;
+    -fx-border-width: 1.5;
+}
+
+.layer-more-btn .icon-path,
+.layer-more-btn:hover .icon-path {
+    -fx-stroke: #000000;
+}
+
+.layer-more-btn:pressed,
+.layer-more-btn:pressed:hover {
+    -fx-background-color: #b8b8b8;
+    -fx-border-color: #404040 #ffffff #ffffff #404040;
+    -fx-border-width: 1.5;
+}
+
+.layer-more-btn:pressed .icon-path,
+.layer-more-btn:pressed:hover .icon-path {
+    -fx-stroke: #000000;
+}
+
+.control-card {
+    -fx-border-color: #ffffff #808080 #808080 #ffffff;
+    -fx-border-width: 1.5;
+}

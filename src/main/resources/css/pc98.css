@@ -1,0 +1,18 @@
+/* PC-98 / Retro Green Phosphor Terminal Theme (Sharp Corners) */
+.root {
+    -fx-font-family: 'Consolas', 'MS Gothic', 'Yu Gothic UI', monospace;
+    -app-bg: #030a04;
+    -app-canvas-bg: #010502;
+    -app-surface: #061208;
+    -app-surface-elevated: #0a1f0e;
+    -app-card-bg: #08180b;
+    -app-control-bg: #0d2412;
+    -app-control-hover: #14361b;
+    -app-border: #1e6b30;
+    -app-text: #39ff66;
+    -app-text-muted: #22a842;
+    -app-icon: #39ff66;
+    -app-accent: #22c55e;
+    -app-accent-hover: #4ade80;
+    -app-accent-text: #031206;
+}

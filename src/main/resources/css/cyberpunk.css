@@ -1,0 +1,17 @@
+/* Cyberpunk Theme (Deep Violet & Neon Cyan/Magenta) */
+.root {
+    -app-bg: #0b0317;
+    -app-canvas-bg: #070210;
+    -app-surface: #120624;
+    -app-surface-elevated: #1c0b36;
+    -app-card-bg: #18092e;
+    -app-control-bg: #240e44;
+    -app-control-hover: #351663;
+    -app-border: #5b21b6;
+    -app-text: #e0f7ff;
+    -app-text-muted: #93c5fd;
+    -app-icon: #00f0ff;
+    -app-accent: #ff007f;
+    -app-accent-hover: #ff2a95;
+    -app-accent-text: #ffffff;
+}

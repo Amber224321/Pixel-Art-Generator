@@ -1,0 +1,18 @@
+/* Famicom / NES Classic Theme (Cream White, Deep Maroon & Gold - Sharp Corners) */
+.root {
+    -fx-font-family: 'Consolas', 'Yu Gothic UI', 'Meiryo', monospace;
+    -app-bg: #ebe3cf;
+    -app-canvas-bg: #2a181c;
+    -app-surface: #f5efe0;
+    -app-surface-elevated: #faf6eb;
+    -app-card-bg: #ede5d2;
+    -app-control-bg: #e2d7be;
+    -app-control-hover: #d5c6a5;
+    -app-border: #8c1d2c;
+    -app-text: #2a181c;
+    -app-text-muted: #6b4b4f;
+    -app-icon: #8c1d2c;
+    -app-accent: #9b1b30;
+    -app-accent-hover: #b8223b;
+    -app-accent-text: #fff8e7;
+}

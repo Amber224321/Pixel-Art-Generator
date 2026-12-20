@@ -1,0 +1,18 @@
+/* Game Boy Classic Theme (Olive Green LCD Style - Sharp Corners) */
+.root {
+    -fx-font-family: 'Consolas', 'Yu Gothic UI', 'Meiryo', monospace;
+    -app-bg: #8bac0f;
+    -app-canvas-bg: #306230;
+    -app-surface: #9bbc0f;
+    -app-surface-elevated: #9bbc0f;
+    -app-card-bg: #8bac0f;
+    -app-control-bg: #9bbc0f;
+    -app-control-hover: #8bac0f;
+    -app-border: #0f380f;
+    -app-text: #0f380f;
+    -app-text-muted: #306230;
+    -app-icon: #0f380f;
+    -app-accent: #0f380f;
+    -app-accent-hover: #306230;
+    -app-accent-text: #9bbc0f;
+}

@@ -1,0 +1,18 @@
+/* PICO-8 Fantasy Console Retro Theme (Rounded Corners) */
+.root {
+    -fx-font-family: 'Consolas', 'Yu Gothic UI', 'Meiryo', monospace;
+    -app-bg: #1d2b53;
+    -app-canvas-bg: #0d1326;
+    -app-surface: #182344;
+    -app-surface-elevated: #233463;
+    -app-card-bg: #20305c;
+    -app-control-bg: #2a3e75;
+    -app-control-hover: #365094;
+    -app-border: #5f574f;
+    -app-text: #fff1e8;
+    -app-text-muted: #c2c3c7;
+    -app-icon: #ffec27;
+    -app-accent: #ff004d;
+    -app-accent-hover: #ff3370;
+    -app-accent-text: #fff1e8;
+}

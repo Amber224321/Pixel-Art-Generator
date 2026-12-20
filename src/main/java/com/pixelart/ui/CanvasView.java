@@ -1,0 +1,1029 @@
+package com.pixelart.ui;
+
+import com.pixelart.model.BrushSettings;
+import com.pixelart.model.DocumentModel;
+import com.pixelart.model.LayerManager;
+import javafx.embed.swing.SwingFXUtils;
+import javafx.geometry.Pos;
+import javafx.scene.Cursor;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.image.Image;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+
+import java.awt.image.BufferedImage;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+public class CanvasView extends StackPane {
+
+    public enum DisplayMode {
+        PIXEL("結果"),
+        ORIGINAL("元画像"),
+        SPLIT("分割比較");
+
+        private final String label;
+        DisplayMode(String label) { this.label = label; }
+        public String getLabel() { return label; }
+    }
+
+    @FunctionalInterface
+    public interface HoverPixelListener {
+        void onHoverPixel(int x, int y, Integer argb);
+    }
+
+    @FunctionalInterface
+    public interface CropListener {
+        void onCropRectChanged(int x, int y, int w, int h);
+    }
+
+    private final Canvas canvas;
+    private final LayerManager layerManager;
+    private final DocumentModel documentModel;
+    private final VBox emptyStateBox;
+
+    private double scale = 1.0;
+    private double translateX = 0.0;
+    private double translateY = 0.0;
+
+    private boolean showGrid = false;
+    private boolean autoFit = false;
+    private boolean pixelateMode = true;
+    private DisplayMode displayMode = DisplayMode.PIXEL;
+    private RetouchToolbarView.ToolMode toolMode = RetouchToolbarView.ToolMode.PAN;
+    private Color drawColor = Color.web("#111118");
+
+    // ツールオプション
+    private BrushSettings brushSettings = new BrushSettings();
+    private int brushSize = 4; // 図形線幅用
+    private int wandTolerance = 25;
+    private double cropAspectRatio = 0.0; // 0 = 自由
+    private String shapeType = "RECT";    // LINE, RECT, OVAL
+    private boolean shapeFilled = false;
+
+    // インタラクション状態
+    private double splitRatio = 0.5;
+    private boolean draggingSplit = false;
+    private boolean panning = false;
+    private boolean drawingPixelRetouch = false;
+    private boolean drawingDocBrush = false;
+    private boolean draggingCrop = false;
+    private boolean draggingSelect = false;
+    private boolean draggingShape = false;
+
+    private int lastDrawPx = -1;
+    private int lastDrawPy = -1;
+    private int hoverPx = -1;
+    private int hoverPy = -1;
+
+    // ドラッグ枠（ドキュメント座標）
+    private int dragOriginDocX, dragOriginDocY;
+    private int dragCurrDocX, dragCurrDocY;
+    private int[] pendingCropRect; // [x, y, w, h] in doc coords
+
+    private double dragStartX, dragStartY;
+    private double startTranslateX, startTranslateY;
+
+    private BufferedImage cachedCompositedRef;
+    private Image cachedCompositedFx;
+    private BufferedImage cachedSourceRef;
+    private Image cachedSourceFx;
+
+    private Consumer<Double> zoomChangeListener;
+    private Consumer<Boolean> autoFitChangeListener;
+    private HoverPixelListener hoverPixelListener;
+    private Runnable onOpenFileRequest;
+    private Runnable onRetouchChanged;
+    private Runnable onDocumentMutated;
+    private Consumer<Color> onColorPicked;
+    private BiConsumer<Integer, Integer> onTextPlacementRequested;
+    private CropListener onCropChanged;
+
+    public CanvasView(LayerManager layerManager, DocumentModel documentModel) {
+        this.layerManager = layerManager;
+        this.documentModel = documentModel;
+        this.canvas = new Canvas(800, 600);
+
+        getStyleClass().add("canvas-container");
+        setAlignment(Pos.CENTER);
+        setMinSize(200, 200);
+
+        Rectangle clip = new Rectangle();
+        clip.widthProperty().bind(widthProperty());
+        clip.heightProperty().bind(heightProperty());
+        setClip(clip);
+
+        emptyStateBox = createEmptyStateBox();
+        getChildren().addAll(canvas, emptyStateBox);
+
+        widthProperty().addListener((obs, oldW, newW) -> {
+            canvas.setWidth(Math.max(1, newW.doubleValue()));
+            if (autoFit) {
+                fitToScreen();
+            } else {
+                redraw();
+            }
+        });
+        heightProperty().addListener((obs, oldH, newH) -> {
+            canvas.setHeight(Math.max(1, newH.doubleValue()));
+            if (autoFit) {
+                fitToScreen();
+            } else {
+                redraw();
+            }
+        });
+
+        canvas.setOnScroll(this::handleScroll);
+        canvas.setOnMousePressed(this::handleMousePressed);
+        canvas.setOnMouseDragged(this::handleMouseDragged);
+        canvas.setOnMouseReleased(this::handleMouseReleased);
+        canvas.setOnMouseMoved(this::handleMouseMoved);
+        canvas.setOnMouseExited(e -> {
+            hoverPx = -1;
+            hoverPy = -1;
+            if (toolMode != RetouchToolbarView.ToolMode.PAN) redraw();
+            if (hoverPixelListener != null) hoverPixelListener.onHoverPixel(-1, -1, null);
+        });
+
+        redraw();
+    }
+
+    private VBox createEmptyStateBox() {
+        VBox box = new VBox(14);
+        box.setAlignment(Pos.CENTER);
+        box.setMaxSize(460, 300);
+        box.getStyleClass().add("drop-zone");
+
+        StackPane iconCircle = new StackPane(Icons.create(Icons.IMAGE_UPLOAD, 36));
+        iconCircle.getStyleClass().add("drop-zone-icon");
+
+        Label title = new Label("画像をここにドラッグ＆ドロップ");
+        title.getStyleClass().add("drop-zone-title");
+
+        Label subtitle = new Label("画像編集＆ドット絵変換  ・  Ctrl+V でクリップボードから貼付");
+        subtitle.getStyleClass().add("drop-zone-subtitle");
+
+        Button openBtn = new Button("ファイルを選択して開く");
+        openBtn.setGraphic(Icons.create(Icons.FOLDER_OPEN, 15));
+        openBtn.getStyleClass().add("primary-button");
+        openBtn.setOnAction(e -> {
+            if (onOpenFileRequest != null) onOpenFileRequest.run();
+        });
+
+        box.getChildren().addAll(iconCircle, title, subtitle, openBtn);
+        return box;
+    }
+
+    public void setDragActive(boolean active) {
+        if (active) {
+            if (!emptyStateBox.getStyleClass().contains("drop-zone-active")) emptyStateBox.getStyleClass().add("drop-zone-active");
+            if (!getStyleClass().contains("canvas-drag-active")) getStyleClass().add("canvas-drag-active");
+        } else {
+            emptyStateBox.getStyleClass().remove("drop-zone-active");
+            getStyleClass().remove("canvas-drag-active");
+        }
+    }
+
+    public void invalidateImageCache() {
+        cachedCompositedRef = null;
+        cachedCompositedFx = null;
+        cachedSourceRef = null;
+        cachedSourceFx = null;
+    }
+
+    private Image getCompositedFxImage(BufferedImage composited) {
+        if (composited == null) return null;
+        if (composited != cachedCompositedRef || cachedCompositedFx == null) {
+            cachedCompositedRef = composited;
+            cachedCompositedFx = SwingFXUtils.toFXImage(composited, null);
+        }
+        return cachedCompositedFx;
+    }
+
+    private Image getSourceFxImage(BufferedImage source) {
+        if (source == null) return null;
+        if (source != cachedSourceRef || cachedSourceFx == null) {
+            cachedSourceRef = source;
+            cachedSourceFx = SwingFXUtils.toFXImage(source, null);
+        }
+        return cachedSourceFx;
+    }
+
+    public void redraw() {
+        double cw = canvas.getWidth();
+        double ch = canvas.getHeight();
+        GraphicsContext g = canvas.getGraphicsContext2D();
+        g.clearRect(0, 0, cw, ch);
+
+        BufferedImage composited = layerManager.getCompositedImage();
+        BufferedImage source = layerManager.getLayer1Source();
+
+        boolean hasImage = (composited != null || source != null);
+        emptyStateBox.setVisible(!hasImage);
+        emptyStateBox.setManaged(!hasImage);
+        if (!hasImage) return;
+
+        int imgW = composited != null ? composited.getWidth() : source.getWidth();
+        int imgH = composited != null ? composited.getHeight() : source.getHeight();
+
+        double drawW = imgW * scale;
+        double drawH = imgH * scale;
+        double drawX = (cw - drawW) / 2.0 + translateX;
+        double drawY = (ch - drawH) / 2.0 + translateY;
+
+        g.save();
+        g.setFill(Color.rgb(0, 0, 0, 0.32));
+        g.fillRect(drawX + 6, drawY + 6, drawW, drawH);
+
+        g.beginPath();
+        g.rect(drawX, drawY, drawW, drawH);
+        g.clip();
+
+        drawCheckerboard(g, drawX, drawY, drawW, drawH);
+
+        Image pixelFx = getCompositedFxImage(composited);
+        Image sourceFx = getSourceFxImage(source);
+
+        if (displayMode == DisplayMode.ORIGINAL && sourceFx != null) {
+            g.setImageSmoothing(true);
+            g.drawImage(sourceFx, drawX, drawY, drawW, drawH);
+        } else if (displayMode == DisplayMode.SPLIT && sourceFx != null && pixelFx != null) {
+            double splitX = drawX + drawW * splitRatio;
+            g.save();
+            g.beginPath();
+            g.rect(drawX, drawY, Math.max(0, splitX - drawX), drawH);
+            g.clip();
+            g.setImageSmoothing(true);
+            g.drawImage(sourceFx, drawX, drawY, drawW, drawH);
+            g.restore();
+
+            g.save();
+            g.beginPath();
+            g.rect(splitX, drawY, Math.max(0, (drawX + drawW) - splitX), drawH);
+            g.clip();
+            g.setImageSmoothing(!pixelateMode);
+            g.drawImage(pixelFx, drawX, drawY, drawW, drawH);
+            g.restore();
+        } else if (pixelFx != null) {
+            g.setImageSmoothing(!pixelateMode);
+            g.drawImage(pixelFx, drawX, drawY, drawW, drawH);
+        }
+
+        // ピクセルグリッド
+        if (showGrid && displayMode != DisplayMode.ORIGINAL && scale >= 4.0) {
+            drawPixelGrid(g, drawX, drawY, drawW, drawH, imgW, imgH);
+        }
+
+        // 選択範囲オーバーレイ
+        if (documentModel.hasSelection()) {
+            drawSelectionOverlay(g, drawX, drawY, drawW, drawH);
+        }
+
+        // 矩形選択ドラッグ中プレビュー
+        if (draggingSelect) {
+            drawDocRectOverlay(g, drawX, drawY, drawW, drawH, dragOriginDocX, dragOriginDocY, dragCurrDocX, dragCurrDocY, Color.CYAN, true);
+        }
+
+        // 図形ドラッグ中プレビュー
+        if (draggingShape) {
+            drawShapePreview(g, drawX, drawY, drawW, drawH);
+        }
+
+        // クロップオーバーレイ
+        if (pendingCropRect != null && pendingCropRect[2] > 0 && pendingCropRect[3] > 0) {
+            drawCropOverlay(g, drawX, drawY, drawW, drawH, pendingCropRect);
+        }
+
+        // 対称描画ガイド線（ペン・消しゴム選択時）
+        if ((toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER)
+            && brushSettings.getSymmetry() != BrushSettings.SymmetryMode.NONE
+            && displayMode != DisplayMode.ORIGINAL) {
+            drawSymmetryGuides(g, drawX, drawY, drawW, drawH);
+        }
+
+        // ブラシ / 1ドットハイライト（ペン・消しゴム・塗りつぶし・スポイト）
+        if ((toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER
+                || toolMode == RetouchToolbarView.ToolMode.BUCKET || toolMode == RetouchToolbarView.ToolMode.EYEDROPPER)
+            && displayMode != DisplayMode.ORIGINAL
+            && hoverPx >= 0 && hoverPx < imgW && hoverPy >= 0 && hoverPy < imgH) {
+            drawBrushCursorPreview(g, drawX, drawY, drawW, drawH, imgW, imgH);
+        }
+
+        g.restore();
+
+        g.setStroke(Color.rgb(255, 255, 255, 0.22));
+        g.setLineWidth(1.0);
+        g.strokeRect(drawX - 0.5, drawY - 0.5, drawW + 1.0, drawH + 1.0);
+
+        if (displayMode == DisplayMode.SPLIT && sourceFx != null && pixelFx != null) {
+            drawSplitOverlay(g, drawX, drawY, drawW, drawH);
+        } else if (displayMode == DisplayMode.ORIGINAL && sourceFx != null) {
+            drawCornerBadge(g, Math.max(14, drawX + 10), Math.max(14, drawY + 10), "元画像");
+        }
+    }
+
+    private void drawSymmetryGuides(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
+        BrushSettings.SymmetryMode sym = brushSettings.getSymmetry();
+        g.save();
+        g.setStroke(Color.rgb(56, 189, 248, 0.72));
+        g.setLineWidth(1.2);
+        g.setLineDashes(6, 4);
+        if (sym == BrushSettings.SymmetryMode.HORIZONTAL || sym == BrushSettings.SymmetryMode.QUAD) {
+            double mx = drawX + drawW / 2.0;
+            g.strokeLine(mx, drawY, mx, drawY + drawH);
+        }
+        if (sym == BrushSettings.SymmetryMode.VERTICAL || sym == BrushSettings.SymmetryMode.QUAD) {
+            double my = drawY + drawH / 2.0;
+            g.strokeLine(drawX, my, drawX + drawW, my);
+        }
+        g.setLineDashes(null);
+        g.restore();
+    }
+
+    private void drawBrushCursorPreview(GraphicsContext g, double drawX, double drawY, double drawW, double drawH, int imgW, int imgH) {
+        boolean isBrushTool = (toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER);
+        int sz = isBrushTool ? brushSettings.getSize() : 1;
+
+        double cx = drawX + (hoverPx + 0.5) * scale;
+        double cy = drawY + (hoverPy + 0.5) * scale;
+
+        if (sz <= 1) {
+            double hx = drawX + hoverPx * scale;
+            double hy = drawY + hoverPy * scale;
+            g.setStroke(Color.BLACK);
+            g.setLineWidth(2.0);
+            g.strokeRect(hx + 0.5, hy + 0.5, Math.max(1, scale - 1), Math.max(1, scale - 1));
+            g.setStroke(Color.WHITE);
+            g.setLineWidth(1.0);
+            g.strokeRect(hx + 1.5, hy + 1.5, Math.max(1, scale - 3), Math.max(1, scale - 3));
+            return;
+        }
+
+        double diam = sz * scale;
+        double rx = cx - diam / 2.0;
+        double ry = cy - diam / 2.0;
+        boolean square = (brushSettings.getBrushType() == BrushSettings.BrushType.SQUARE);
+
+        g.setStroke(Color.rgb(0, 0, 0, 0.75));
+        g.setLineWidth(2.2);
+        if (square) g.strokeRect(rx, ry, diam, diam);
+        else g.strokeOval(rx, ry, diam, diam);
+
+        g.setStroke(Color.WHITE);
+        g.setLineWidth(1.1);
+        if (square) g.strokeRect(rx, ry, diam, diam);
+        else g.strokeOval(rx, ry, diam, diam);
+    }
+
+    private void drawSelectionOverlay(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
+        boolean[][] mask = documentModel.getSelectionMask();
+        int dw = documentModel.getWidth();
+        int dh = documentModel.getHeight();
+        if (mask == null || dw <= 0 || dh <= 0) return;
+
+        // 負荷を抑えるため描画解像度に合わせてステップ間引き描画
+        int step = Math.max(1, (int) Math.ceil(Math.max(dw / 220.0, dh / 220.0)));
+        double cellW = (drawW / dw) * step;
+        double cellH = (drawH / dh) * step;
+
+        g.setFill(Color.rgb(56, 189, 248, 0.26));
+        for (int y = 0; y < dh; y += step) {
+            for (int x = 0; x < dw; x += step) {
+                if (mask[y][x]) {
+                    g.fillRect(drawX + (x / (double) dw) * drawW, drawY + (y / (double) dh) * drawH, Math.max(1, cellW), Math.max(1, cellH));
+                }
+            }
+        }
+    }
+
+    private void drawCropOverlay(GraphicsContext g, double drawX, double drawY, double drawW, double drawH, int[] rect) {
+        int dw = Math.max(1, documentModel.getWidth());
+        int dh = Math.max(1, documentModel.getHeight());
+        double rx = drawX + (rect[0] / (double) dw) * drawW;
+        double ry = drawY + (rect[1] / (double) dh) * drawH;
+        double rw = (rect[2] / (double) dw) * drawW;
+        double rh = (rect[3] / (double) dh) * drawH;
+
+        // 枠外を暗くする
+        g.setFill(Color.rgb(0, 0, 0, 0.55));
+        g.fillRect(drawX, drawY, drawW, Math.max(0, ry - drawY));
+        g.fillRect(drawX, ry + rh, drawW, Math.max(0, (drawY + drawH) - (ry + rh)));
+        g.fillRect(drawX, ry, Math.max(0, rx - drawX), rh);
+        g.fillRect(rx + rw, ry, Math.max(0, (drawX + drawW) - (rx + rw)), rh);
+
+        // 三分割ガイド線
+        g.setStroke(Color.rgb(255, 255, 255, 0.35));
+        g.setLineWidth(1.0);
+        g.strokeLine(rx + rw / 3.0, ry, rx + rw / 3.0, ry + rh);
+        g.strokeLine(rx + 2 * rw / 3.0, ry, rx + 2 * rw / 3.0, ry + rh);
+        g.strokeLine(rx, ry + rh / 3.0, rx + rw, ry + rh / 3.0);
+        g.strokeLine(rx, ry + 2 * rh / 3.0, rx + rw, ry + 2 * rh / 3.0);
+
+        // 外枠
+        g.setStroke(Color.WHITE);
+        g.setLineWidth(2.0);
+        g.strokeRect(rx, ry, rw, rh);
+
+        drawCornerBadge(g, rx + 6, Math.max(drawY + 6, ry - 26), rect[2] + " × " + rect[3] + " px");
+    }
+
+    private void drawDocRectOverlay(GraphicsContext g, double drawX, double drawY, double drawW, double drawH,
+                                    int x0, int y0, int x1, int y1, Color strokeColor, boolean dashed) {
+        int dw = Math.max(1, documentModel.getWidth());
+        int dh = Math.max(1, documentModel.getHeight());
+        double rx = drawX + (Math.min(x0, x1) / (double) dw) * drawW;
+        double ry = drawY + (Math.min(y0, y1) / (double) dh) * drawH;
+        double rw = (Math.abs(x1 - x0) / (double) dw) * drawW;
+        double rh = (Math.abs(y1 - y0) / (double) dh) * drawH;
+
+        g.setFill(Color.rgb(56, 189, 248, 0.18));
+        g.fillRect(rx, ry, rw, rh);
+        g.setStroke(strokeColor);
+        g.setLineWidth(1.5);
+        if (dashed) g.setLineDashes(6, 4);
+        g.strokeRect(rx, ry, rw, rh);
+        g.setLineDashes(null);
+    }
+
+    private void drawShapePreview(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
+        int dw = Math.max(1, documentModel.getWidth());
+        int dh = Math.max(1, documentModel.getHeight());
+        double sx0 = drawX + (dragOriginDocX / (double) dw) * drawW;
+        double sy0 = drawY + (dragOriginDocY / (double) dh) * drawH;
+        double sx1 = drawX + (dragCurrDocX / (double) dw) * drawW;
+        double sy1 = drawY + (dragCurrDocY / (double) dh) * drawH;
+
+        double rx = Math.min(sx0, sx1), ry = Math.min(sy0, sy1);
+        double rw = Math.abs(sx1 - sx0), rh = Math.abs(sy1 - sy0);
+
+        g.setStroke(drawColor);
+        g.setFill(drawColor);
+        g.setLineWidth(Math.max(1.5, brushSize * (drawW / dw)));
+
+        switch (shapeType) {
+            case "LINE" -> g.strokeLine(sx0, sy0, sx1, sy1);
+            case "RECT" -> { if (shapeFilled) g.fillRect(rx, ry, rw, rh); else g.strokeRect(rx, ry, rw, rh); }
+            case "OVAL" -> { if (shapeFilled) g.fillOval(rx, ry, rw, rh); else g.strokeOval(rx, ry, rw, rh); }
+        }
+    }
+
+    private void drawCheckerboard(GraphicsContext g, double x, double y, double w, double h) {
+        // Pixel化ON時はドット絵のピクセル境界(scale)に市松のマス目を完全整列させる
+        double tile;
+        if (pixelateMode && scale > 0.05) {
+            int pixelStep = (scale >= 8.0) ? 1 : Math.max(1, (int) Math.ceil(8.0 / scale));
+            tile = scale * pixelStep;
+        } else {
+            tile = 10.0;
+        }
+
+        double startX = Math.max(0, x), startY = Math.max(0, y);
+        double endX = Math.min(canvas.getWidth(), x + w), endY = Math.min(canvas.getHeight(), y + h);
+
+        g.setFill(Color.rgb(200, 204, 212));
+        g.fillRect(startX, startY, endX - startX, endY - startY);
+
+        g.setFill(Color.rgb(162, 168, 178));
+        int colStart = (int) Math.floor((startX - x) / tile);
+        int colEnd = (int) Math.ceil((endX - x) / tile);
+        int rowStart = (int) Math.floor((startY - y) / tile);
+        int rowEnd = (int) Math.ceil((endY - y) / tile);
+
+        for (int row = rowStart; row < rowEnd; row++) {
+            for (int col = colStart; col < colEnd; col++) {
+                if (((row + col) & 1) == 1) {
+                    g.fillRect(x + col * tile, y + row * tile, tile, tile);
+                }
+            }
+        }
+    }
+
+    private void drawPixelGrid(GraphicsContext g, double drawX, double drawY, double drawW, double drawH, int imgW, int imgH) {
+        double alpha = Math.min(0.45, (scale - 3.0) / 16.0);
+        g.setStroke(Color.rgb(0, 0, 0, alpha));
+        g.setLineWidth(1.0);
+
+        double startX = Math.max(0, drawX), endX = Math.min(canvas.getWidth(), drawX + drawW);
+        double startY = Math.max(0, drawY), endY = Math.min(canvas.getHeight(), drawY + drawH);
+
+        int firstCol = Math.max(1, (int) Math.floor((startX - drawX) / scale));
+        int lastCol = Math.min(imgW - 1, (int) Math.ceil((endX - drawX) / scale));
+        int firstRow = Math.max(1, (int) Math.floor((startY - drawY) / scale));
+        int lastRow = Math.min(imgH - 1, (int) Math.ceil((endY - drawY) / scale));
+
+        for (int c = firstCol; c <= lastCol; c++) {
+            double gx = Math.floor(drawX + c * scale) + 0.5;
+            g.strokeLine(gx, startY, gx, endY);
+        }
+        for (int r = firstRow; r <= lastRow; r++) {
+            double gy = Math.floor(drawY + r * scale) + 0.5;
+            g.strokeLine(startX, gy, endX, gy);
+        }
+    }
+
+    private void drawSplitOverlay(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
+        double splitX = drawX + drawW * splitRatio;
+        double topY = Math.max(0, drawY);
+        double bottomY = Math.min(canvas.getHeight(), drawY + drawH);
+
+        g.setStroke(Color.rgb(0, 0, 0, 0.5));
+        g.setLineWidth(4.0);
+        g.strokeLine(splitX, topY, splitX, bottomY);
+
+        g.setStroke(Color.WHITE);
+        g.setLineWidth(2.0);
+        g.strokeLine(splitX, topY, splitX, bottomY);
+
+        double handleY = (topY + bottomY) / 2.0;
+        g.setFill(Color.rgb(30, 32, 42, 0.92));
+        g.fillOval(splitX - 14, handleY - 14, 28, 28);
+        g.setStroke(Color.WHITE);
+        g.setLineWidth(2.0);
+        g.strokeOval(splitX - 14, handleY - 14, 28, 28);
+
+        g.setStroke(Color.WHITE);
+        g.setLineWidth(1.6);
+        g.strokePolyline(new double[]{splitX - 4, splitX - 8, splitX - 4}, new double[]{handleY - 4, handleY, handleY + 4}, 3);
+        g.strokePolyline(new double[]{splitX + 4, splitX + 8, splitX + 4}, new double[]{handleY - 4, handleY, handleY + 4}, 3);
+
+        if (splitX - drawX > 72) drawCornerBadge(g, Math.max(12, drawX + 10), Math.max(12, drawY + 10), "元画像");
+        if ((drawX + drawW) - splitX > 78) drawCornerBadge(g, Math.min(canvas.getWidth() - 82, drawX + drawW - 76), Math.max(12, drawY + 10), pixelateMode ? "ドット絵" : "編集後");
+    }
+
+    private void drawCornerBadge(GraphicsContext g, double x, double y, String text) {
+        g.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
+        double width = Math.max(52, text.length() * 8.5 + 18);
+        g.setFill(Color.rgb(15, 18, 28, 0.8));
+        g.fillRoundRect(x, y, width, 22, 10, 10);
+        g.setStroke(Color.rgb(255, 255, 255, 0.22));
+        g.setLineWidth(1.0);
+        g.strokeRoundRect(x, y, width, 22, 10, 10);
+        g.setFill(Color.WHITE);
+        g.fillText(text, x + 9, y + 15);
+    }
+
+    public void fitToScreen() {
+        BufferedImage composited = layerManager.getCompositedImage();
+        BufferedImage source = layerManager.getLayer1Source();
+        if (composited == null && source == null) return;
+
+        double containerW = getWidth() > 80 ? getWidth() - 48 : 700;
+        double containerH = getHeight() > 80 ? getHeight() - 48 : 500;
+
+        double imgW = composited != null ? composited.getWidth() : source.getWidth();
+        double imgH = composited != null ? composited.getHeight() : source.getHeight();
+
+        this.scale = Math.max(0.1, Math.min(64.0, Math.min(containerW / imgW, containerH / imgH)));
+        this.translateX = 0.0;
+        this.translateY = 0.0;
+        redraw();
+        notifyZoomChanged();
+    }
+
+    public void zoomIn() { disableAutoFitIfActive(); setScale(scale * 1.25); }
+    public void zoomOut() { disableAutoFitIfActive(); setScale(scale / 1.25); }
+
+    public void resetView() {
+        disableAutoFitIfActive();
+        this.scale = 1.0;
+        this.translateX = 0.0;
+        this.translateY = 0.0;
+        redraw();
+        notifyZoomChanged();
+    }
+
+    public void setAutoFit(boolean enabled) {
+        this.autoFit = enabled;
+        if (enabled) {
+            fitToScreen();
+        }
+    }
+
+    public boolean isAutoFit() { return autoFit; }
+
+    private void disableAutoFitIfActive() {
+        if (autoFit) {
+            autoFit = false;
+            if (autoFitChangeListener != null) {
+                autoFitChangeListener.accept(false);
+            }
+        }
+    }
+
+    public void setScale(double newScale) {
+        disableAutoFitIfActive();
+        this.scale = Math.max(0.1, Math.min(64.0, newScale));
+        redraw();
+        notifyZoomChanged();
+    }
+
+    public double getScale() { return scale; }
+    public void setShowGrid(boolean showGrid) { this.showGrid = showGrid; redraw(); }
+    public boolean isShowGrid() { return showGrid; }
+    public void setPixelateMode(boolean enabled) { this.pixelateMode = enabled; redraw(); }
+    public void setDisplayMode(DisplayMode mode) { this.displayMode = mode != null ? mode : DisplayMode.PIXEL; redraw(); }
+    public DisplayMode getDisplayMode() { return displayMode; }
+    public void setToolMode(RetouchToolbarView.ToolMode mode) {
+        this.toolMode = mode != null ? mode : RetouchToolbarView.ToolMode.PAN;
+        if (this.toolMode != RetouchToolbarView.ToolMode.CROP) {
+            pendingCropRect = null;
+        }
+        redraw();
+    }
+    public void setDrawColor(Color color) { if (color != null) this.drawColor = color; }
+    public void setBrushSettings(BrushSettings settings) {
+        if (settings != null) {
+            this.brushSettings = settings;
+            redraw();
+        }
+    }
+    public BrushSettings getBrushSettings() { return brushSettings; }
+    public void setBrushSize(int size) { this.brushSize = Math.max(1, Math.min(64, size)); }
+    public void setWandTolerance(int tol) { this.wandTolerance = Math.max(0, Math.min(100, tol)); }
+    public void setCropAspectRatio(double ratio) { this.cropAspectRatio = Math.max(0.0, ratio); }
+    public void setShapeType(String type) { this.shapeType = type; }
+    public void setShapeFilled(boolean filled) { this.shapeFilled = filled; }
+
+    public int[] getPendingCropRect() { return pendingCropRect; }
+    public void clearPendingCropRect() { pendingCropRect = null; redraw(); }
+
+    private int toArgb(Color c) {
+        int a = (int) Math.round(c.getOpacity() * 255);
+        int r = (int) Math.round(c.getRed() * 255);
+        int g = (int) Math.round(c.getGreen() * 255);
+        int b = (int) Math.round(c.getBlue() * 255);
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    private java.awt.Color toAwtColor(Color c) {
+        return new java.awt.Color(
+            (int) Math.round(c.getRed() * 255),
+            (int) Math.round(c.getGreen() * 255),
+            (int) Math.round(c.getBlue() * 255),
+            (int) Math.round(c.getOpacity() * 255)
+        );
+    }
+
+    private void notifyZoomChanged() {
+        if (zoomChangeListener != null) zoomChangeListener.accept(scale);
+    }
+
+    private double[] getImageDrawRect() {
+        BufferedImage composited = layerManager.getCompositedImage();
+        BufferedImage source = layerManager.getLayer1Source();
+        if (composited == null && source == null) return null;
+
+        int imgW = composited != null ? composited.getWidth() : source.getWidth();
+        int imgH = composited != null ? composited.getHeight() : source.getHeight();
+        double drawW = imgW * scale;
+        double drawH = imgH * scale;
+        double drawX = (canvas.getWidth() - drawW) / 2.0 + translateX;
+        double drawY = (canvas.getHeight() - drawH) / 2.0 + translateY;
+        return new double[]{drawX, drawY, drawW, drawH, imgW, imgH};
+    }
+
+    private int[] toDisplayPixelCoords(double mouseX, double mouseY) {
+        double[] rect = getImageDrawRect();
+        if (rect == null) return null;
+        int px = (int) Math.floor((mouseX - rect[0]) / scale);
+        int py = (int) Math.floor((mouseY - rect[1]) / scale);
+        if (px >= 0 && px < (int) rect[4] && py >= 0 && py < (int) rect[5]) {
+            return new int[]{px, py};
+        }
+        return null;
+    }
+
+    private int[] toDocumentCoordsClamped(double mouseX, double mouseY) {
+        double[] rect = getImageDrawRect();
+        if (rect == null || !documentModel.hasDocument()) return null;
+        double nx = (mouseX - rect[0]) / rect[2];
+        double ny = (mouseY - rect[1]) / rect[3];
+        int dx = Math.max(0, Math.min(documentModel.getWidth() - 1, (int) Math.floor(nx * documentModel.getWidth())));
+        int dy = Math.max(0, Math.min(documentModel.getHeight() - 1, (int) Math.floor(ny * documentModel.getHeight())));
+        return new int[]{dx, dy};
+    }
+
+    private boolean isNearSplitBar(double mouseX, double mouseY) {
+        if (displayMode != DisplayMode.SPLIT) return false;
+        double[] rect = getImageDrawRect();
+        if (rect == null) return false;
+        double splitX = rect[0] + rect[2] * splitRatio;
+        return Math.abs(mouseX - splitX) <= 14.0 && mouseY >= rect[1] - 10 && mouseY <= rect[1] + rect[3] + 10;
+    }
+
+    private void handleScroll(ScrollEvent event) {
+        if (layerManager.getCompositedImage() == null && layerManager.getLayer1Source() == null) return;
+        double oldScale = scale;
+        double factor = event.getDeltaY() > 0 ? 1.18 : (1.0 / 1.18);
+        double newScale = Math.max(0.1, Math.min(64.0, oldScale * factor));
+        if (Math.abs(newScale - oldScale) > 1e-6) {
+            disableAutoFitIfActive();
+            double cx = canvas.getWidth() / 2.0;
+            double cy = canvas.getHeight() / 2.0;
+            double relX = event.getX() - (cx + translateX);
+            double relY = event.getY() - (cy + translateY);
+            double ratio = newScale / oldScale;
+            translateX -= relX * (ratio - 1.0);
+            translateY -= relY * (ratio - 1.0);
+            scale = newScale;
+            redraw();
+            notifyZoomChanged();
+        }
+        event.consume();
+    }
+
+    private void handleMousePressed(MouseEvent event) {
+        if (event.getButton() == MouseButton.PRIMARY && isNearSplitBar(event.getX(), event.getY())) {
+            draggingSplit = true;
+            canvas.setCursor(Cursor.H_RESIZE);
+            event.consume();
+            return;
+        }
+
+        if (event.getButton() == MouseButton.MIDDLE
+            || event.getButton() == MouseButton.SECONDARY
+            || (event.getButton() == MouseButton.PRIMARY && toolMode == RetouchToolbarView.ToolMode.PAN)) {
+            panning = true;
+            dragStartX = event.getX();
+            dragStartY = event.getY();
+            startTranslateX = translateX;
+            startTranslateY = translateY;
+            canvas.setCursor(Cursor.CLOSED_HAND);
+            return;
+        }
+
+        if (event.getButton() != MouseButton.PRIMARY || !documentModel.hasDocument()) return;
+
+        int[] docPt = toDocumentCoordsClamped(event.getX(), event.getY());
+        int[] dispPt = toDisplayPixelCoords(event.getX(), event.getY());
+
+        switch (toolMode) {
+            case CROP -> {
+                if (docPt != null) {
+                    draggingCrop = true;
+                    dragOriginDocX = docPt[0];
+                    dragOriginDocY = docPt[1];
+                    dragCurrDocX = docPt[0];
+                    dragCurrDocY = docPt[1];
+                    updatePendingCrop();
+                    redraw();
+                }
+            }
+            case SELECT_RECT -> {
+                if (docPt != null) {
+                    draggingSelect = true;
+                    dragOriginDocX = docPt[0];
+                    dragOriginDocY = docPt[1];
+                    dragCurrDocX = docPt[0];
+                    dragCurrDocY = docPt[1];
+                    redraw();
+                }
+            }
+            case MAGIC_WAND -> {
+                if (docPt != null) {
+                    documentModel.magicWandSelect(docPt[0], docPt[1], wandTolerance);
+                    redraw();
+                    if (onRetouchChanged != null) onRetouchChanged.run();
+                }
+            }
+            case SHAPE -> {
+                if (docPt != null) {
+                    draggingShape = true;
+                    dragOriginDocX = docPt[0];
+                    dragOriginDocY = docPt[1];
+                    dragCurrDocX = docPt[0];
+                    dragCurrDocY = docPt[1];
+                    redraw();
+                }
+            }
+            case TEXT -> {
+                if (docPt != null && onTextPlacementRequested != null) {
+                    onTextPlacementRequested.accept(docPt[0], docPt[1]);
+                }
+            }
+            case EYEDROPPER -> {
+                if (dispPt != null) {
+                    BufferedImage img = layerManager.getCompositedImage();
+                    if (img != null) {
+                        int argb = img.getRGB(dispPt[0], dispPt[1]);
+                        if (((argb >> 24) & 0xFF) > 0) {
+                            Color picked = Color.rgb((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
+                            this.drawColor = picked;
+                            if (onColorPicked != null) onColorPicked.accept(picked);
+                        }
+                    }
+                }
+            }
+            case BUCKET -> {
+                if (pixelateMode && displayMode != DisplayMode.ORIGINAL && dispPt != null) {
+                    layerManager.pushUndoState();
+                    layerManager.floodFill(dispPt[0], dispPt[1], toArgb(drawColor));
+                    invalidateImageCache();
+                    redraw();
+                    if (onRetouchChanged != null) onRetouchChanged.run();
+                } else if (!pixelateMode && docPt != null) {
+                    documentModel.floodFillActiveLayer(docPt[0], docPt[1], toArgb(drawColor));
+                    if (onDocumentMutated != null) onDocumentMutated.run();
+                }
+            }
+            case PEN, ERASER -> {
+                boolean erase = (toolMode == RetouchToolbarView.ToolMode.ERASER);
+                int rgb = toArgb(drawColor) & 0xFFFFFF;
+                if (pixelateMode && displayMode != DisplayMode.ORIGINAL && dispPt != null) {
+                    layerManager.pushUndoState();
+                    drawingPixelRetouch = true;
+                    lastDrawPx = dispPt[0];
+                    lastDrawPy = dispPt[1];
+                    layerManager.drawBrushStroke(dispPt[0], dispPt[1], dispPt[0], dispPt[1], rgb, brushSettings, erase);
+                    invalidateImageCache();
+                    redraw();
+                    if (onRetouchChanged != null) onRetouchChanged.run();
+                } else if (!pixelateMode && docPt != null) {
+                    drawingDocBrush = true;
+                    lastDrawPx = docPt[0];
+                    lastDrawPy = docPt[1];
+                    documentModel.drawBrushStroke(docPt[0], docPt[1], docPt[0], docPt[1], rgb, brushSettings, erase);
+                    if (onDocumentMutated != null) onDocumentMutated.run();
+                }
+            }
+            default -> {}
+        }
+    }
+
+    private void handleMouseDragged(MouseEvent event) {
+        if (draggingSplit) {
+            double[] rect = getImageDrawRect();
+            if (rect != null && rect[2] > 0) {
+                splitRatio = Math.max(0.02, Math.min(0.98, (event.getX() - rect[0]) / rect[2]));
+                redraw();
+            }
+            event.consume();
+            return;
+        }
+        if (panning) {
+            double dx = event.getX() - dragStartX;
+            double dy = event.getY() - dragStartY;
+            if (Math.abs(dx) > 2.0 || Math.abs(dy) > 2.0) {
+                disableAutoFitIfActive();
+            }
+            translateX = startTranslateX + dx;
+            translateY = startTranslateY + dy;
+            redraw();
+            return;
+        }
+        if (draggingCrop) {
+            int[] docPt = toDocumentCoordsClamped(event.getX(), event.getY());
+            if (docPt != null) {
+                dragCurrDocX = docPt[0];
+                dragCurrDocY = docPt[1];
+                updatePendingCrop();
+                redraw();
+            }
+            return;
+        }
+        if (draggingSelect || draggingShape) {
+            int[] docPt = toDocumentCoordsClamped(event.getX(), event.getY());
+            if (docPt != null) {
+                dragCurrDocX = docPt[0];
+                dragCurrDocY = docPt[1];
+                redraw();
+            }
+            return;
+        }
+        if (drawingPixelRetouch) {
+            int[] pt = toDisplayPixelCoords(event.getX(), event.getY());
+            if (pt != null) {
+                hoverPx = pt[0];
+                hoverPy = pt[1];
+                int rgb = toArgb(drawColor) & 0xFFFFFF;
+                layerManager.drawBrushStroke(lastDrawPx, lastDrawPy, pt[0], pt[1], rgb, brushSettings, toolMode == RetouchToolbarView.ToolMode.ERASER);
+                lastDrawPx = pt[0];
+                lastDrawPy = pt[1];
+                invalidateImageCache();
+                redraw();
+            }
+            return;
+        }
+        if (drawingDocBrush) {
+            int[] docPt = toDocumentCoordsClamped(event.getX(), event.getY());
+            if (docPt != null) {
+                hoverPx = docPt[0];
+                hoverPy = docPt[1];
+                int rgb = toArgb(drawColor) & 0xFFFFFF;
+                documentModel.drawBrushStroke(lastDrawPx, lastDrawPy, docPt[0], docPt[1], rgb, brushSettings, toolMode == RetouchToolbarView.ToolMode.ERASER);
+                lastDrawPx = docPt[0];
+                lastDrawPy = docPt[1];
+                if (onDocumentMutated != null) onDocumentMutated.run();
+            }
+        }
+    }
+
+    private void handleMouseReleased(MouseEvent event) {
+        if (draggingSelect) {
+            draggingSelect = false;
+            int rx = Math.min(dragOriginDocX, dragCurrDocX);
+            int ry = Math.min(dragOriginDocY, dragCurrDocY);
+            int rw = Math.abs(dragCurrDocX - dragOriginDocX);
+            int rh = Math.abs(dragCurrDocY - dragOriginDocY);
+            if (rw >= 2 && rh >= 2) {
+                documentModel.selectRect(rx, ry, rw, rh);
+            } else {
+                documentModel.clearSelection();
+            }
+            redraw();
+        }
+        if (draggingShape) {
+            draggingShape = false;
+            documentModel.drawShape(shapeType, dragOriginDocX, dragOriginDocY, dragCurrDocX, dragCurrDocY, toAwtColor(drawColor), brushSize, shapeFilled);
+            if (onDocumentMutated != null) onDocumentMutated.run();
+        }
+        if (drawingDocBrush) {
+            drawingDocBrush = false;
+            documentModel.commitHistory(toolMode == RetouchToolbarView.ToolMode.ERASER ? "消しゴム" : "ブラシ描画");
+            if (onRetouchChanged != null) onRetouchChanged.run();
+        }
+        if (drawingPixelRetouch) {
+            drawingPixelRetouch = false;
+            if (onRetouchChanged != null) onRetouchChanged.run();
+        }
+        if (draggingCrop && pendingCropRect != null && onCropChanged != null) {
+            onCropChanged.onCropRectChanged(pendingCropRect[0], pendingCropRect[1], pendingCropRect[2], pendingCropRect[3]);
+        }
+
+        draggingSplit = false;
+        panning = false;
+        draggingCrop = false;
+        lastDrawPx = -1;
+        lastDrawPy = -1;
+        updateCursor(event.getX(), event.getY());
+    }
+
+    private void updatePendingCrop() {
+        int dx = dragCurrDocX - dragOriginDocX;
+        int dy = dragCurrDocY - dragOriginDocY;
+        if (cropAspectRatio > 0.001) {
+            int absW = Math.abs(dx);
+            int absH = Math.max(1, (int) Math.round(absW / cropAspectRatio));
+            dy = dy >= 0 ? absH : -absH;
+        }
+        int x = Math.max(0, Math.min(dragOriginDocX, dragOriginDocX + dx));
+        int y = Math.max(0, Math.min(dragOriginDocY, dragOriginDocY + dy));
+        int x2 = Math.min(documentModel.getWidth(), Math.max(dragOriginDocX, dragOriginDocX + dx));
+        int y2 = Math.min(documentModel.getHeight(), Math.max(dragOriginDocY, dragOriginDocY + dy));
+        pendingCropRect = new int[]{x, y, Math.max(1, x2 - x), Math.max(1, y2 - y)};
+    }
+
+    private void handleMouseMoved(MouseEvent event) {
+        updateCursor(event.getX(), event.getY());
+        int[] pt = toDisplayPixelCoords(event.getX(), event.getY());
+        int newPx = pt != null ? pt[0] : -1;
+        int newPy = pt != null ? pt[1] : -1;
+        boolean hoverChanged = (newPx != hoverPx || newPy != hoverPy);
+        hoverPx = newPx;
+        hoverPy = newPy;
+        if (hoverChanged && (toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER
+                || toolMode == RetouchToolbarView.ToolMode.BUCKET || toolMode == RetouchToolbarView.ToolMode.EYEDROPPER)) {
+            redraw();
+        }
+
+        if (hoverPixelListener == null) return;
+        BufferedImage img = layerManager.getCompositedImage();
+        if (img != null && pt != null) {
+            hoverPixelListener.onHoverPixel(pt[0], pt[1], img.getRGB(pt[0], pt[1]));
+        } else {
+            hoverPixelListener.onHoverPixel(-1, -1, null);
+        }
+    }
+
+    private void updateCursor(double mouseX, double mouseY) {
+        if (layerManager.getCompositedImage() == null && layerManager.getLayer1Source() == null) {
+            canvas.setCursor(Cursor.DEFAULT);
+        } else if (isNearSplitBar(mouseX, mouseY)) {
+            canvas.setCursor(Cursor.H_RESIZE);
+        } else if (toolMode == RetouchToolbarView.ToolMode.PAN) {
+            canvas.setCursor(Cursor.OPEN_HAND);
+        } else {
+            canvas.setCursor(Cursor.CROSSHAIR);
+        }
+    }
+
+    public void setZoomChangeListener(Consumer<Double> listener) { this.zoomChangeListener = listener; }
+    public void setAutoFitChangeListener(Consumer<Boolean> listener) { this.autoFitChangeListener = listener; }
+    public void setHoverPixelListener(HoverPixelListener listener) { this.hoverPixelListener = listener; }
+    public void setOnOpenFileRequest(Runnable listener) { this.onOpenFileRequest = listener; }
+    public void setOnRetouchChanged(Runnable listener) { this.onRetouchChanged = listener; }
+    public void setOnDocumentMutated(Runnable listener) { this.onDocumentMutated = listener; }
+    public void setOnColorPicked(Consumer<Color> listener) { this.onColorPicked = listener; }
+    public void setOnTextPlacementRequested(BiConsumer<Integer, Integer> listener) { this.onTextPlacementRequested = listener; }
+    public void setOnCropChanged(CropListener listener) { this.onCropChanged = listener; }
+}

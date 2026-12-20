@@ -1,0 +1,1132 @@
+/* ==========================================================================
+   Pixel Art Generator — Base Structural Stylesheet
+   各テーマCSSで定義されたカラー変数 (-app-*) を参照して描画します。
+   ========================================================================== */
+
+.root {
+    -fx-font-family: 'Segoe UI', 'Yu Gothic UI', 'Meiryo', sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-color: -app-bg;
+    -fx-text-fill: -app-text;
+    -fx-focus-color: -app-accent;
+    -fx-faint-focus-color: transparent;
+}
+
+.label {
+    -fx-text-fill: -app-text;
+}
+
+/* --- SVG ベクターアイコン --- */
+.icon-path {
+    -fx-fill: transparent;
+    -fx-stroke: -app-icon;
+    -fx-stroke-width: 1.9;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+
+.primary-button .icon-path,
+.primary-split-button .icon-path {
+    -fx-stroke: -app-accent-text;
+}
+
+.toolbar-toggle:selected .icon-path {
+    -fx-stroke: -app-accent-text;
+}
+
+/* --- メニューバー & コンテキストメニュー --- */
+.menu-bar {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 1 6;
+}
+
+.menu-bar > .container > .menu-button {
+    -fx-padding: 4 10;
+    -fx-background-radius: 5;
+}
+
+.menu-bar > .container > .menu-button:hover,
+.menu-bar > .container > .menu-button:showing {
+    -fx-background-color: -app-accent;
+}
+
+.menu-bar > .container > .menu-button > .label {
+    -fx-text-fill: -app-text;
+    -fx-font-size: 12.5px;
+}
+
+.menu-bar > .container > .menu-button:hover > .label,
+.menu-bar > .container > .menu-button:showing > .label {
+    -fx-text-fill: -app-accent-text;
+}
+
+.context-menu {
+    -fx-background-color: -app-surface-elevated;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 5;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 14, 0, 0, 4);
+}
+
+.context-menu .menu-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 5;
+    -fx-padding: 6 12;
+}
+
+.context-menu .menu-item:focused,
+.context-menu .menu-item:hover {
+    -fx-background-color: -app-accent;
+}
+
+.context-menu .menu-item > .label,
+.context-menu .menu-item .label,
+.context-menu .menu-item .accelerator-text {
+    -fx-text-fill: -app-text;
+    -fx-font-size: 12.5px;
+}
+
+.context-menu .menu-item:disabled {
+    -fx-opacity: 0.45;
+}
+
+.context-menu .menu-item:focused > .label,
+.context-menu .menu-item:hover > .label,
+.context-menu .menu-item:focused .label,
+.context-menu .menu-item:hover .label,
+.context-menu .menu-item:focused .accelerator-text,
+.context-menu .menu-item:hover .accelerator-text {
+    -fx-text-fill: -app-accent-text;
+}
+
+.context-menu .menu > .right-container > .arrow,
+.context-menu .check-menu-item:checked > .left-container > .check,
+.context-menu .radio-menu-item:checked > .left-container > .radio {
+    -fx-background-color: -app-text;
+}
+
+.context-menu .menu:focused > .right-container > .arrow,
+.context-menu .menu:hover > .right-container > .arrow,
+.context-menu .check-menu-item:focused:checked > .left-container > .check,
+.context-menu .check-menu-item:hover:checked > .left-container > .check,
+.context-menu .radio-menu-item:focused:checked > .left-container > .radio,
+.context-menu .radio-menu-item:hover:checked > .left-container > .radio {
+    -fx-background-color: -app-accent-text;
+}
+
+.separator-menu-item .line {
+    -fx-border-color: -app-border;
+    -fx-border-width: 1 0 0 0;
+}
+
+/* --- トップツールバー --- */
+.top-toolbar {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 0 1 0;
+}
+
+.toolbar-label {
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 12px;
+}
+
+.toolbar-separator *.line {
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 1 0 0;
+}
+
+/* --- ボタン類 --- */
+.button,
+.toolbar-button,
+.toolbar-toggle {
+    -fx-background-color: -app-control-bg;
+    -fx-text-fill: -app-text;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 6 12;
+    -fx-cursor: hand;
+    -fx-font-size: 12.5px;
+}
+
+.button:hover,
+.toolbar-button:hover,
+.toolbar-toggle:hover {
+    -fx-background-color: -app-control-hover;
+    -fx-text-fill: -app-text;
+}
+
+.button:hover .icon-path,
+.toolbar-button:hover .icon-path,
+.toolbar-toggle:hover .icon-path {
+    -fx-stroke: -app-text;
+}
+
+.button:pressed,
+.toolbar-button:pressed,
+.icon-button:pressed {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+}
+
+.button:pressed .icon-path,
+.toolbar-button:pressed .icon-path,
+.icon-button:pressed .icon-path {
+    -fx-stroke: -app-accent-text;
+}
+
+.toolbar-toggle:selected,
+.toolbar-toggle:selected:hover {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+}
+
+.toolbar-toggle:selected:hover {
+    -fx-background-color: -app-accent-hover;
+    -fx-border-color: -app-accent-hover;
+}
+
+.toolbar-toggle:selected .icon-path,
+.toolbar-toggle:selected:hover .icon-path {
+    -fx-stroke: -app-accent-text;
+}
+
+.icon-button {
+    -fx-background-color: -app-control-bg;
+    -fx-text-fill: -app-text;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 6 8;
+    -fx-cursor: hand;
+}
+
+.icon-button:hover {
+    -fx-background-color: -app-control-hover;
+    -fx-text-fill: -app-text;
+}
+
+.zoom-readout-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -app-text;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-min-width: 56;
+    -fx-padding: 6 6;
+    -fx-background-radius: 6;
+    -fx-cursor: hand;
+}
+
+.zoom-readout-button:hover {
+    -fx-background-color: -app-control-hover;
+    -fx-text-fill: -app-text;
+}
+
+.primary-button {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+    -fx-font-weight: bold;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 8 16;
+    -fx-cursor: hand;
+}
+
+.primary-button:hover,
+.primary-button:pressed {
+    -fx-background-color: -app-accent-hover;
+    -fx-border-color: -app-accent-hover;
+    -fx-text-fill: -app-accent-text;
+}
+
+.primary-button:hover .icon-path,
+.primary-button:pressed .icon-path {
+    -fx-stroke: -app-accent-text;
+}
+
+.ghost-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -app-text-muted;
+    -fx-padding: 4 8;
+    -fx-font-size: 12px;
+    -fx-background-radius: 6;
+}
+
+.ghost-button:hover {
+    -fx-background-color: -app-control-hover;
+    -fx-text-fill: -app-text;
+}
+
+.ghost-button:hover .icon-path {
+    -fx-stroke: -app-text;
+}
+
+.mini-link-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -app-accent;
+    -fx-padding: 2 6;
+    -fx-font-size: 11.5px;
+    -fx-cursor: hand;
+}
+
+.mini-link-button:hover,
+.mini-link-button:pressed {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -app-accent-hover;
+    -fx-underline: true;
+}
+
+/* --- プライマリスプリットボタン (PNG保存) --- */
+.primary-split-button {
+    -fx-background-color: -app-accent;
+    -fx-background-radius: 7;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+
+.primary-split-button > .label {
+    -fx-background-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+    -fx-font-weight: bold;
+    -fx-font-size: 12.5px;
+    -fx-padding: 6 10 6 12;
+    -fx-background-radius: 7 0 0 7;
+}
+
+.primary-split-button > .label:hover,
+.primary-split-button > .label:pressed {
+    -fx-background-color: -app-accent-hover;
+    -fx-text-fill: -app-accent-text;
+}
+
+.primary-split-button > .arrow-button {
+    -fx-background-color: -app-accent;
+    -fx-border-color: rgba(255, 255, 255, 0.22);
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 6 9;
+    -fx-background-radius: 0 7 7 0;
+}
+
+.primary-split-button > .arrow-button:hover,
+.primary-split-button > .arrow-button:pressed {
+    -fx-background-color: -app-accent-hover;
+}
+
+.primary-split-button > .arrow-button > .arrow {
+    -fx-background-color: -app-accent-text;
+}
+
+/* --- セグメントコントロール --- */
+.segmented-control {
+    -fx-background-color: -app-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 3;
+}
+
+.segment-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 12px;
+    -fx-padding: 5 10;
+    -fx-background-radius: 6;
+    -fx-cursor: hand;
+}
+
+.segment-button:hover {
+    -fx-text-fill: -app-text;
+    -fx-background-color: -app-control-hover;
+}
+
+.segment-button:selected,
+.segment-button:selected:hover {
+    -fx-background-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+    -fx-font-weight: bold;
+}
+
+.segment-button:selected:hover {
+    -fx-background-color: -app-accent-hover;
+}
+
+/* --- チップボタン (ブロックサイズクイック選択) --- */
+.chip-button {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 11.5px;
+    -fx-padding: 4 4;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-cursor: hand;
+}
+
+.chip-button:hover {
+    -fx-background-color: -app-control-hover;
+    -fx-text-fill: -app-text;
+}
+
+.chip-button:selected,
+.chip-button:selected:hover {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+    -fx-font-weight: bold;
+}
+
+.chip-button:selected:hover {
+    -fx-background-color: -app-accent-hover;
+    -fx-border-color: -app-accent-hover;
+}
+
+/* --- 中央キャンバス & ドロップゾーン --- */
+.canvas-container {
+    -fx-background-color: -app-canvas-bg;
+}
+
+.canvas-drag-active {
+    -fx-border-color: -app-accent;
+    -fx-border-width: 2;
+}
+
+.drop-zone {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-border;
+    -fx-border-width: 2;
+    -fx-border-style: dashed;
+    -fx-background-radius: 16;
+    -fx-border-radius: 16;
+    -fx-padding: 32 36;
+}
+
+.drop-zone-active {
+    -fx-border-color: -app-accent;
+    -fx-background-color: -app-surface-elevated;
+}
+
+.drop-zone-icon {
+    -fx-background-color: -app-control-bg;
+    -fx-min-width: 68;
+    -fx-min-height: 68;
+    -fx-max-width: 68;
+    -fx-max-height: 68;
+    -fx-background-radius: 34;
+}
+
+.drop-zone-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -app-text;
+}
+
+.drop-zone-subtitle {
+    -fx-font-size: 12px;
+    -fx-text-fill: -app-text-muted;
+}
+
+/* --- 右インスペクターパネル --- */
+.inspector-panel {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 0 0 1;
+}
+
+.inspector-header {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 0 1 0;
+}
+
+.panel-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -app-text;
+}
+
+.inspector-scroll,
+.inspector-scroll > .viewport {
+    -fx-background-color: -app-surface;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+
+.inspector-content {
+    -fx-background-color: -app-surface;
+}
+
+.inspector-footer {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1 0 0 0;
+}
+
+.control-card {
+    -fx-background-color: -app-card-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-padding: 12 13;
+}
+
+.section-header {
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -app-accent;
+}
+
+.field-label {
+    -fx-font-size: 12px;
+    -fx-text-fill: -app-text-muted;
+}
+
+.value-badge {
+    -fx-background-color: -app-control-bg;
+    -fx-text-fill: -app-text;
+    -fx-font-size: 11.5px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 7;
+    -fx-background-radius: 5;
+}
+
+.hint-label {
+    -fx-font-size: 11px;
+    -fx-text-fill: -app-text-muted;
+    -fx-padding: 2 0 0 0;
+}
+
+.swatch-container {
+    -fx-background-color: -app-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 7;
+}
+
+.color-swatch {
+    -fx-stroke: rgba(255, 255, 255, 0.25);
+    -fx-stroke-width: 1;
+}
+
+/* --- ComboBox --- */
+.combo-box {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 1 4;
+    -fx-cursor: hand;
+}
+
+.combo-box:hover {
+    -fx-background-color: -app-control-hover;
+}
+
+.combo-box > .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -app-text;
+    -fx-font-size: 12.5px;
+    -fx-padding: 4 6;
+}
+
+.combo-box > .arrow-button > .arrow {
+    -fx-background-color: -app-text-muted;
+}
+
+.combo-box-popup > .list-view {
+    -fx-background-color: -app-surface-elevated;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 4;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 14, 0, 0, 4);
+}
+
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -app-text;
+    -fx-background-radius: 5;
+    -fx-padding: 6 10;
+}
+
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:hover,
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:selected,
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:hover,
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected {
+    -fx-background-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+}
+
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:hover .label,
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:selected .label,
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:hover .label,
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected .label {
+    -fx-text-fill: -app-accent-text;
+}
+
+/* --- Slider --- */
+.slider .track {
+    -fx-background-color: -app-border;
+    -fx-background-radius: 4;
+    -fx-pref-height: 5;
+}
+
+.slider .thumb {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-surface;
+    -fx-border-width: 2;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-pref-width: 16;
+    -fx-pref-height: 16;
+    -fx-cursor: hand;
+}
+
+.slider .thumb:hover {
+    -fx-background-color: -app-accent-hover;
+}
+
+/* --- CheckBox --- */
+.check-box {
+    -fx-text-fill: -app-text;
+    -fx-font-size: 12.5px;
+    -fx-cursor: hand;
+}
+
+.check-box .box {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1.5;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+}
+
+.check-box:selected .box {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-accent;
+}
+
+.check-box:selected .mark {
+    -fx-background-color: -app-accent-text;
+}
+
+/* --- スリムなスクロールバー --- */
+.scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 8;
+}
+
+.scroll-bar:vertical .track {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar:vertical .thumb {
+    -fx-background-color: -app-border;
+    -fx-background-radius: 4;
+}
+
+.scroll-bar:vertical .thumb:hover {
+    -fx-background-color: -app-text-muted;
+}
+
+.scroll-bar .increment-button,
+.scroll-bar .decrement-button {
+    -fx-padding: 0;
+    -fx-pref-height: 0;
+    -fx-pref-width: 0;
+}
+
+/* --- ステータスバー --- */
+.status-bar {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1 0 0 0;
+}
+
+.status-message {
+    -fx-text-fill: -app-text;
+    -fx-font-size: 12px;
+}
+
+.status-meta {
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 12px;
+}
+
+.status-separator *.line {
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 1 0 0;
+}
+
+/* --- Tooltip --- */
+.tooltip {
+    -fx-background-color: -app-surface-elevated;
+    -fx-text-fill: -app-text;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-font-size: 11.5px;
+    -fx-padding: 5 9;
+}
+
+/* --- ProgressIndicator --- */
+.progress-indicator {
+    -fx-progress-color: -app-accent;
+}
+
+
+/* --- 左レタッチツールバー --- */
+.retouch-toolbar {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 1 0 0;
+    -fx-pref-width: 48;
+}
+
+.retouch-tool-btn,
+.retouch-action-btn {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-min-width: 36;
+    -fx-min-height: 36;
+    -fx-pref-width: 36;
+    -fx-pref-height: 36;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+
+.retouch-tool-btn:hover,
+.retouch-action-btn:hover {
+    -fx-background-color: -app-control-hover;
+}
+
+.retouch-tool-btn:hover .icon-path,
+.retouch-action-btn:hover .icon-path {
+    -fx-stroke: -app-text;
+}
+
+.retouch-tool-btn:selected,
+.retouch-tool-btn:selected:hover {
+    -fx-background-color: -app-accent;
+}
+
+.retouch-tool-btn:selected:hover {
+    -fx-background-color: -app-accent-hover;
+}
+
+.retouch-tool-btn:selected .icon-path,
+.retouch-tool-btn:selected:hover .icon-path,
+.retouch-action-btn:pressed .icon-path {
+    -fx-stroke: -app-accent-text;
+}
+
+.retouch-action-btn:disabled {
+    -fx-opacity: 0.32;
+}
+
+/* --- コンパクト ColorPicker --- */
+.compact-color-picker {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 2;
+    -fx-cursor: hand;
+}
+
+.compact-color-picker > .color-picker-label {
+    -fx-padding: 0;
+}
+
+.compact-color-picker > .color-picker-label > .text {
+    -fx-font-size: 0px;
+}
+
+.compact-color-picker > .arrow-button {
+    -fx-padding: 0 2 0 0;
+}
+
+/* --- バッチ変換ダイアログ・フォーム部品 --- */
+.batch-dialog {
+    -fx-background-color: -app-surface;
+}
+
+.text-field,
+.text-area {
+    -fx-background-color: -app-control-bg;
+    -fx-text-fill: -app-text;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-padding: 6 9;
+}
+
+.text-area .content {
+    -fx-background-color: -app-control-bg;
+}
+
+.list-view {
+    -fx-background-color: -app-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+}
+
+.list-view .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -app-text;
+    -fx-padding: 6 10;
+}
+
+.list-view .list-cell:filled:hover {
+    -fx-background-color: -app-control-hover;
+    -fx-text-fill: -app-text;
+}
+
+.list-view .list-cell:filled:hover .layer-cell-info .label {
+    -fx-text-fill: -app-text;
+}
+
+.list-view .list-cell:filled:selected,
+.list-view .list-cell:filled:selected:hover {
+    -fx-background-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+}
+
+.list-view .list-cell:filled:selected .layer-cell-info .label,
+.list-view .list-cell:filled:selected:hover .layer-cell-info .label {
+    -fx-text-fill: -app-accent-text;
+}
+
+.progress-bar > .track {
+    -fx-background-color: -app-control-bg;
+    -fx-background-radius: 6;
+}
+
+.progress-bar > .bar {
+    -fx-background-color: -app-accent;
+    -fx-background-radius: 6;
+}
+
+
+/* --- コンテキストツールオプションバー --- */
+.tool-options-bar {
+    -fx-background-color: -app-surface-elevated;
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 0 1 0;
+}
+
+/* --- 右インスペクター 4タブ --- */
+.inspector-tabs .tab-header-area {
+    -fx-padding: 6 8 0 8;
+}
+
+.inspector-tabs .tab-header-background {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 0 1 0;
+}
+
+.inspector-tabs .tab {
+    -fx-background-color: transparent;
+    -fx-background-radius: 7 7 0 0;
+    -fx-padding: 5 11;
+    -fx-cursor: hand;
+}
+
+.inspector-tabs .tab:hover {
+    -fx-background-color: -app-control-hover;
+}
+
+.inspector-tabs .tab:hover .tab-label {
+    -fx-text-fill: -app-text;
+}
+
+.inspector-tabs .tab:selected,
+.inspector-tabs .tab:selected:hover {
+    -fx-background-color: -app-card-bg;
+    -fx-border-color: -app-border -app-border transparent -app-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 7 7 0 0;
+}
+
+.inspector-tabs .tab .tab-label {
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.inspector-tabs .tab:selected .tab-label,
+.inspector-tabs .tab:selected:hover .tab-label {
+    -fx-text-fill: -app-accent;
+}
+
+.inspector-tabs .tab-content-area {
+    -fx-background-color: -app-surface;
+}
+
+
+/* --- コンパクト数値スピナー (スライダー連動用) --- */
+.numeric-spinner {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-padding: 0;
+}
+
+.numeric-spinner .text-field {
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+    -fx-text-fill: -app-text;
+    -fx-font-size: 11.5px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 5;
+    -fx-alignment: CENTER_RIGHT;
+}
+
+.numeric-spinner .increment-arrow-button,
+.numeric-spinner .decrement-arrow-button {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 2 5;
+    -fx-cursor: hand;
+}
+
+.numeric-spinner .increment-arrow-button {
+    -fx-background-radius: 0 5 0 0;
+    -fx-border-radius: 0 5 0 0;
+}
+
+.numeric-spinner .decrement-arrow-button {
+    -fx-background-radius: 0 0 5 0;
+    -fx-border-radius: 0 0 5 0;
+}
+
+.numeric-spinner .increment-arrow-button:hover,
+.numeric-spinner .decrement-arrow-button:hover {
+    -fx-background-color: -app-accent;
+}
+
+.numeric-spinner .increment-arrow-button .increment-arrow,
+.numeric-spinner .decrement-arrow-button .decrement-arrow {
+    -fx-background-color: -app-text;
+}
+
+.numeric-spinner .increment-arrow-button:hover .increment-arrow,
+.numeric-spinner .decrement-arrow-button:hover .decrement-arrow {
+    -fx-background-color: -app-accent-text;
+}
+
+.unit-label {
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 11px;
+    -fx-min-width: 18;
+}
+
+
+/* --- GIFアニメーション書き出しモーダル：フレーム横並びタイムライン --- */
+.gif-frame-strip,
+.gif-frame-strip > .viewport {
+    -fx-background-color: -app-canvas-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+}
+
+.gif-frame-tile {
+    -fx-background-color: -app-card-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1.5;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-cursor: hand;
+}
+
+.gif-frame-tile:hover {
+    -fx-background-color: -app-control-hover;
+}
+
+.gif-frame-tile-active {
+    -fx-border-color: -app-accent;
+    -fx-border-width: 2;
+    -fx-background-color: -app-surface-elevated;
+}
+
+.gif-thumb-image {
+    -fx-background-color: rgba(160, 166, 178, 0.2);
+    -fx-background-radius: 4;
+}
+
+
+/* --- レイヤー一覧：独立カード枠 & 常時3点ボタン --- */
+.layer-list-view {
+    -fx-padding: 4;
+}
+
+.layer-list-view .list-cell,
+.layer-list-view .list-cell:filled:hover,
+.layer-list-view .list-cell:filled:selected,
+.layer-list-view .list-cell:filled:selected:hover {
+    -fx-background-color: transparent;
+    -fx-padding: 3 4;
+}
+
+.layer-list-view .list-cell:filled:selected .layer-cell-info .label,
+.layer-list-view .list-cell:filled:selected:hover .layer-cell-info .label {
+    -fx-text-fill: -app-text;
+}
+
+.layer-list-view .list-cell:filled:selected .layer-cell-info .hint-label,
+.layer-list-view .list-cell:filled:selected:hover .layer-cell-info .hint-label {
+    -fx-text-fill: -app-text-muted;
+}
+
+.layer-card {
+    -fx-background-color: -app-card-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 6 8;
+}
+
+.layer-list-view .list-cell:filled:hover .layer-card {
+    -fx-background-color: -app-control-hover;
+}
+
+.layer-list-view .list-cell:filled:selected .layer-card,
+.layer-list-view .list-cell:filled:selected:hover .layer-card {
+    -fx-background-color: -app-surface-elevated;
+    -fx-border-color: -app-accent;
+    -fx-border-width: 2;
+    -fx-padding: 5 7;
+}
+
+.layer-card-title {
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-text-fill: -app-text;
+}
+
+.layer-thumb-box {
+    -fx-background-color: rgba(165, 172, 184, 0.25);
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+}
+
+/* 常時表示の3点ボタン（ホバー時は変化なし・押下/メニュー表示中のみ押下色） */
+.layer-more-btn,
+.layer-more-btn:hover {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-min-width: 26;
+    -fx-min-height: 26;
+    -fx-pref-width: 26;
+    -fx-pref-height: 26;
+    -fx-padding: 0;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-cursor: hand;
+}
+
+.layer-more-btn .icon-path,
+.layer-more-btn:hover .icon-path {
+    -fx-stroke: -app-icon;
+}
+
+.layer-more-btn:pressed,
+.layer-more-btn:pressed:hover {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-accent;
+}
+
+.layer-more-btn:pressed .icon-path,
+.layer-more-btn:pressed:hover .icon-path {
+    -fx-stroke: -app-accent-text;
+}
+
+
+/* --- 左右矢印＋数値ボックス ステッパー ([◀] [数字] [▶]) --- */
+.step-arrow-btn {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-text-fill: -app-text;
+    -fx-font-size: 9px;
+    -fx-min-width: 22;
+    -fx-pref-width: 22;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+
+.step-arrow-left {
+    -fx-background-radius: 6 0 0 6;
+    -fx-border-radius: 6 0 0 6;
+}
+
+.step-arrow-right {
+    -fx-background-radius: 0 6 6 0;
+    -fx-border-radius: 0 6 6 0;
+}
+
+.step-arrow-btn:hover {
+    -fx-background-color: -app-control-hover;
+    -fx-text-fill: -app-text;
+}
+
+.step-arrow-btn:pressed {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+}
+
+.numeric-value-field {
+    -fx-background-color: -app-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1 0 1 0;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-text-fill: -app-text;
+    -fx-font-size: 11.5px;
+    -fx-font-weight: bold;
+    -fx-alignment: CENTER;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-padding: 1 3;
+}

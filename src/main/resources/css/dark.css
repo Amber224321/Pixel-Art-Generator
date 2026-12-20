@@ -1,0 +1,17 @@
+/* Modern Dark Theme */
+.root {
+    -app-bg: #111218;
+    -app-canvas-bg: #0b0c10;
+    -app-surface: #171922;
+    -app-surface-elevated: #212432;
+    -app-card-bg: #1c1f2b;
+    -app-control-bg: #252938;
+    -app-control-hover: #303548;
+    -app-border: #2d3245;
+    -app-text: #eef2ff;
+    -app-text-muted: #94a3b8;
+    -app-icon: #cbd5e1;
+    -app-accent: #6366f1;
+    -app-accent-hover: #818cf8;
+    -app-accent-text: #ffffff;
+}

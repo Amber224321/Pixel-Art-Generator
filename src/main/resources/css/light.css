@@ -1,0 +1,17 @@
+/* Modern Light Theme */
+.root {
+    -app-bg: #f1f5f9;
+    -app-canvas-bg: #e2e8f0;
+    -app-surface: #ffffff;
+    -app-surface-elevated: #ffffff;
+    -app-card-bg: #f8fafc;
+    -app-control-bg: #f1f5f9;
+    -app-control-hover: #e2e8f0;
+    -app-border: #cbd5e1;
+    -app-text: #0f172a;
+    -app-text-muted: #64748b;
+    -app-icon: #334155;
+    -app-accent: #2563eb;
+    -app-accent-hover: #1d4ed8;
+    -app-accent-text: #ffffff;
+}

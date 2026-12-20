@@ -1,0 +1,17 @@
+/* Super Famicom / SNES Retro Theme (Console Grey & Lavender Purple) */
+.root {
+    -app-bg: #d1d1d9;
+    -app-canvas-bg: #3b3947;
+    -app-surface: #e0e0e7;
+    -app-surface-elevated: #ececf2;
+    -app-card-bg: #d5d5de;
+    -app-control-bg: #c6c6d2;
+    -app-control-hover: #b6b6c7;
+    -app-border: #7a778f;
+    -app-text: #232130;
+    -app-text-muted: #524f66;
+    -app-icon: #4f3f9e;
+    -app-accent: #5b4bb7;
+    -app-accent-hover: #6e5ed0;
+    -app-accent-text: #ffffff;
+}

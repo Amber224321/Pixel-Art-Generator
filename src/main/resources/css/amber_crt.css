@@ -1,0 +1,18 @@
+/* Amber CRT Monochrome Monitor Theme (Sharp Corners) */
+.root {
+    -fx-font-family: 'Consolas', 'Yu Gothic UI', 'Meiryo', monospace;
+    -app-bg: #120b02;
+    -app-canvas-bg: #0a0601;
+    -app-surface: #1a1003;
+    -app-surface-elevated: #261805;
+    -app-card-bg: #201404;
+    -app-control-bg: #2b1b06;
+    -app-control-hover: #3d270a;
+    -app-border: #8a5600;
+    -app-text: #ffb300;
+    -app-text-muted: #c28312;
+    -app-icon: #ffb300;
+    -app-accent: #ff9900;
+    -app-accent-hover: #ffbb33;
+    -app-accent-text: #1a0f00;
+}
