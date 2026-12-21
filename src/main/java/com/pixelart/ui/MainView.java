@@ -482,28 +482,32 @@ public class MainView extends BorderPane {
         boolean pixelateOn = editConfig.isPixelateEnabled();
         if (stamp.isPixelMode()) {
             boolean asNewLayer = inspectorView.getPenPanel().isPixelStampAsNewLayer();
-            if (!asNewLayer && pixelateOn && canvasView.getDisplayMode() != CanvasView.DisplayMode.ORIGINAL) {
-                layerManager.pushUndoState();
-                layerManager.stampOnRetouchLayer(stamp.getImage(), dispX, dispY);
-                canvasView.invalidateImageCache();
-                canvasView.redraw();
-                syncHistoryAndUndoUI();
-            } else {
-                BufferedImage disp = layerManager.getCompositedImage();
-                double scaleX = (pixelateOn && disp != null && disp.getWidth() > 0)
-                    ? (documentModel.getWidth() / (double) disp.getWidth()) : 1.0;
-                double scaleY = (pixelateOn && disp != null && disp.getHeight() > 0)
-                    ? (documentModel.getHeight() / (double) disp.getHeight()) : 1.0;
-                int drawW = Math.max(1, (int) Math.round(stamp.getImage().getWidth() * scaleX));
-                int drawH = Math.max(1, (int) Math.round(stamp.getImage().getHeight() * scaleY));
-                documentModel.applyStamp(stamp.getImage(), docX, docY, drawW, drawH,
-                    stamp.getDisplayLabel(), asNewLayer, true);
-                dirtyComposite = true;
-                dirtyEdit = true;
-                inspectorView.getLayerPanel().refresh();
-                syncHistoryAndUndoUI();
-                runRenderPipeline(false);
+            if (!asNewLayer) {
+                ImageLayer active = documentModel.getActiveLayer();
+                if (active != null && active.isLocked()) {
+                    statusBarView.setStatus("選択中のレイヤーがロックされているため直描きできません");
+                    return;
+                }
             }
+            BufferedImage disp = layerManager.getCompositedImage();
+            double scaleX = (pixelateOn && disp != null && disp.getWidth() > 0)
+                ? (documentModel.getWidth() / (double) disp.getWidth()) : 1.0;
+            double scaleY = (pixelateOn && disp != null && disp.getHeight() > 0)
+                ? (documentModel.getHeight() / (double) disp.getHeight()) : 1.0;
+            int drawW = Math.max(1, (int) Math.round(stamp.getImage().getWidth() * scaleX));
+            int drawH = Math.max(1, (int) Math.round(stamp.getImage().getHeight() * scaleY));
+            int alignedCenterX = pixelateOn ? (int) Math.round((dispX + 0.5) * scaleX) : docX;
+            int alignedCenterY = pixelateOn ? (int) Math.round((dispY + 0.5) * scaleY) : docY;
+
+            // 直描き・新規レイヤーともに DocumentModel のレイヤー本体へ書き込むことで、
+            // 別レイヤーの表示切替や再変換でも消えないようにする
+            documentModel.applyStamp(stamp.getImage(), alignedCenterX, alignedCenterY, drawW, drawH,
+                stamp.getDisplayLabel(), asNewLayer, true);
+            dirtyComposite = true;
+            dirtyEdit = true;
+            inspectorView.getLayerPanel().refresh();
+            syncHistoryAndUndoUI();
+            runRenderPipeline(false);
         } else {
             // 通常テキスト（非ピクセル）は常に新規レイヤーとして上に追加
             documentModel.applyStamp(
