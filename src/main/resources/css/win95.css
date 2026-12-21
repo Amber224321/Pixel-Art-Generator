@@ -19,15 +19,70 @@
 
 .button,
 .toolbar-button,
-.icon-button {
+.toolbar-toggle,
+.icon-button,
+.step-arrow-btn {
     -fx-border-color: #ffffff #404040 #404040 #ffffff;
     -fx-border-width: 1.5;
 }
 
 .button:pressed,
 .toolbar-button:pressed,
-.icon-button:pressed {
+.toolbar-toggle:pressed,
+.toolbar-toggle:selected,
+.toolbar-toggle:selected:hover,
+.icon-button:pressed,
+.step-arrow-btn:pressed {
     -fx-border-color: #404040 #ffffff #ffffff #404040;
+}
+
+.zoom-group .icon-button {
+    -fx-border-color: transparent;
+}
+
+.zoom-group .icon-button:hover {
+    -fx-background-color: #dfdfdf;
+    -fx-border-color: #ffffff #404040 #404040 #ffffff;
+}
+
+.zoom-group .icon-button:pressed {
+    -fx-background-color: #b8b8b8;
+    -fx-border-color: #404040 #ffffff #ffffff #404040;
+}
+
+/* ペンタブの描画ツールボタン（Win95 立体ベベル） */
+.pen-tool-btn {
+    -fx-background-color: #d4d0c8;
+    -fx-border-color: #ffffff #404040 #404040 #ffffff;
+    -fx-border-width: 1.5;
+    -fx-text-fill: #000000;
+}
+
+.pen-tool-btn .icon-path {
+    -fx-stroke: #000000;
+}
+
+.pen-tool-btn:hover {
+    -fx-background-color: #e4e1db;
+    -fx-border-color: #ffffff #404040 #404040 #ffffff;
+    -fx-text-fill: #000000;
+}
+
+.pen-tool-btn:pressed {
+    -fx-background-color: #b8b8b8;
+    -fx-border-color: #404040 #ffffff #ffffff #404040;
+}
+
+.pen-tool-btn:selected,
+.pen-tool-btn:selected:hover {
+    -fx-background-color: #000080;
+    -fx-border-color: #404040 #ffffff #ffffff #404040;
+    -fx-text-fill: #ffffff;
+}
+
+.pen-tool-btn:selected .icon-path,
+.pen-tool-btn:selected:hover .icon-path {
+    -fx-stroke: #ffffff;
 }
 
 /* フラット系リンク・テキストボタン */

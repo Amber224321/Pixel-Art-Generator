@@ -55,6 +55,7 @@ public class TopToolbarView extends HBox {
         Button openBtn = new Button("開く");
         openBtn.setGraphic(Icons.create(Icons.FOLDER_OPEN, 14));
         openBtn.getStyleClass().add("toolbar-button");
+        openBtn.setMinWidth(Region.USE_PREF_SIZE);
         openBtn.setTooltip(new Tooltip("画像を開く (Ctrl+O)"));
         openBtn.setOnAction(e -> { if (onOpenFile != null) onOpenFile.run(); });
 
@@ -62,6 +63,7 @@ public class TopToolbarView extends HBox {
         saveBtn.setText("保存");
         saveBtn.setGraphic(Icons.create(Icons.DOWNLOAD, 14));
         saveBtn.getStyleClass().add("primary-split-button");
+        saveBtn.setMinWidth(Region.USE_PREF_SIZE);
         saveBtn.setTooltip(new Tooltip("PNG形式で保存 (Ctrl+S) / 右矢印で拡大保存・JPG・BMP・ICO"));
         saveBtn.setOnAction(e -> { if (onExportPngScaled != null) onExportPngScaled.accept(1); });
 
@@ -106,7 +108,9 @@ public class TopToolbarView extends HBox {
         batchBtn.setOnAction(e -> { if (onOpenBatch != null) onOpenBatch.run(); });
 
         Button gifBtn = new Button("GIF");
+        gifBtn.setGraphic(Icons.create(Icons.FILM, 14));
         gifBtn.getStyleClass().add("toolbar-button");
+        gifBtn.setMinWidth(Region.USE_PREF_SIZE);
         gifBtn.setTooltip(new Tooltip("GIFアニメーション書き出し・エフェクト生成 (Ctrl+Shift+G)"));
         gifBtn.setOnAction(e -> { if (onOpenGifExport != null) onOpenGifExport.run(); });
 
@@ -115,6 +119,7 @@ public class TopToolbarView extends HBox {
         pixelateToggleBtn.setGraphic(Icons.create(Icons.SPARKLES, 14));
         pixelateToggleBtn.setSelected(true);
         pixelateToggleBtn.getStyleClass().add("toolbar-toggle");
+        pixelateToggleBtn.setMinWidth(Region.USE_PREF_SIZE);
         pixelateToggleBtn.setTooltip(new Tooltip("OFFにすると通常の画像編集ソフトモード（高解像度のまま編集・保存）になります"));
         pixelateToggleBtn.setOnAction(e -> {
             if (syncingPixelate) return;
@@ -142,8 +147,9 @@ public class TopToolbarView extends HBox {
         });
 
         // --- 4. ズーム操作 ---
-        HBox zoomBox = new HBox(2);
-        zoomBox.setAlignment(Pos.CENTER);
+        HBox zoomGroup = new HBox(2);
+        zoomGroup.getStyleClass().add("zoom-group");
+        zoomGroup.setAlignment(Pos.CENTER);
 
         Button zoomOutBtn = new Button();
         zoomOutBtn.setGraphic(Icons.create(Icons.ZOOM_OUT, 14));
@@ -153,6 +159,7 @@ public class TopToolbarView extends HBox {
 
         zoomPercentBtn = new Button("100%");
         zoomPercentBtn.getStyleClass().add("zoom-readout-button");
+        zoomPercentBtn.setMinWidth(Region.USE_PREF_SIZE);
         zoomPercentBtn.setTooltip(new Tooltip("クリックで 100% (1:1) 表示 (Ctrl+1)"));
         zoomPercentBtn.setOnAction(e -> { if (onResetZoom != null) onResetZoom.run(); });
 
@@ -168,15 +175,19 @@ public class TopToolbarView extends HBox {
         fitBtn.setTooltip(new Tooltip("画面にフィット (Ctrl+0)"));
         fitBtn.setOnAction(e -> { if (onFitToScreen != null) onFitToScreen.run(); });
 
+        zoomGroup.getChildren().addAll(zoomOutBtn, zoomPercentBtn, zoomInBtn, fitBtn);
+
         autoFitToggleBtn = new ToggleButton("自動フィット");
         autoFitToggleBtn.getStyleClass().add("toolbar-toggle");
+        autoFitToggleBtn.setMinWidth(Region.USE_PREF_SIZE);
         autoFitToggleBtn.setTooltip(new Tooltip("ONにすると、ウィンドウ変更や変換のたびに常に画面全体へ自動フィットします"));
         autoFitToggleBtn.setOnAction(e -> {
             if (syncingAutoFit) return;
             if (onAutoFitToggled != null) onAutoFitToggled.accept(autoFitToggleBtn.isSelected());
         });
 
-        zoomBox.getChildren().addAll(zoomOutBtn, zoomPercentBtn, zoomInBtn, fitBtn, autoFitToggleBtn);
+        HBox zoomBox = new HBox(6, zoomGroup, autoFitToggleBtn);
+        zoomBox.setAlignment(Pos.CENTER);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);

@@ -114,6 +114,9 @@ public final class Icons {
     public static final String CLOSE =
         "M6 6l12 12M18 6L6 18";
 
+    public static final String FILM =
+        "M4 4h16v16H4V4zm4 0v16m8-16v16M4 8h4m8 0h4M4 12h16M4 16h4m8 0h4";
+
     public static Node create(String svgContent, double size) {
         SVGPath path = new SVGPath();
         path.setContent(svgContent);

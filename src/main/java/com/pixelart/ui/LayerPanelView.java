@@ -49,6 +49,7 @@ public class LayerPanelView extends VBox {
         blendRow.setAlignment(Pos.CENTER_LEFT);
         Label blendLbl = new Label("ブレンド:");
         blendLbl.getStyleClass().add("field-label");
+        blendLbl.setMinWidth(Region.USE_PREF_SIZE);
         blendCombo = new ComboBox<>();
         blendCombo.getItems().addAll(ImageLayer.BlendMode.values());
         blendCombo.setMaxWidth(Double.MAX_VALUE);
@@ -315,7 +316,7 @@ public class LayerPanelView extends VBox {
         row2.getChildren().addAll(upBtn, downBtn, flattenBtn, delBtn);
 
         Button gifExportBtn = new Button("GIF アニメーション書き出し...");
-        gifExportBtn.setGraphic(Icons.create(Icons.SPARKLES, 14));
+        gifExportBtn.setGraphic(Icons.create(Icons.FILM, 14));
         gifExportBtn.getStyleClass().add("primary-button");
         gifExportBtn.setMaxWidth(Double.MAX_VALUE);
         gifExportBtn.setTooltip(new Tooltip("レイヤーを使ってGIFアニメーションを作成・出力 (Ctrl+Shift+G)"));

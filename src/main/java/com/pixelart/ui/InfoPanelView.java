@@ -9,6 +9,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
@@ -25,6 +26,7 @@ public class InfoPanelView extends VBox {
     private final Canvas histCanvas;
     private final Label infoMetaLabel;
     private final ListView<String> historyListView;
+    private BufferedImage lastHistImage;
     private IntConsumer onJumpHistory;
     private boolean syncingHistory = false;
 
@@ -40,11 +42,22 @@ public class InfoPanelView extends VBox {
         Label histTitle = new Label("RGB / 輝度ヒストグラム");
         histTitle.getStyleClass().add("section-header");
 
-        histCanvas = new Canvas(296, 128);
+        histCanvas = new Canvas(280, 124);
+        StackPane histWrapper = new StackPane(histCanvas);
+        histWrapper.setMinWidth(100);
+        histWrapper.setPrefHeight(124);
+        histWrapper.widthProperty().addListener((obs, ov, nv) -> {
+            double targetW = Math.max(120, Math.floor(nv.doubleValue()));
+            if (Math.abs(histCanvas.getWidth() - targetW) >= 1.0) {
+                histCanvas.setWidth(targetW);
+                updateHistogram(lastHistImage);
+            }
+        });
+
         infoMetaLabel = new Label("画像未読み込み");
         infoMetaLabel.getStyleClass().add("hint-label");
 
-        histCard.getChildren().addAll(histTitle, histCanvas, infoMetaLabel);
+        histCard.getChildren().addAll(histTitle, histWrapper, infoMetaLabel);
 
         // --- 編集履歴カード ---
         VBox histListCard = new VBox(8);
@@ -75,6 +88,7 @@ public class InfoPanelView extends VBox {
      * 高速サンプリング（最大40,000px）でヒストグラムを計算・描画します。
      */
     public void updateHistogram(BufferedImage img) {
+        this.lastHistImage = img;
         if (img == null) {
             drawEmptyHistogram();
             infoMetaLabel.setText("画像未読み込み");

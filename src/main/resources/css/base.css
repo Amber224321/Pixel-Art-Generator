@@ -130,6 +130,71 @@
     -fx-border-width: 0 0 1 0;
 }
 
+.top-toolbar .toolbar-button,
+.top-toolbar .toolbar-toggle,
+.top-toolbar .icon-button {
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
+    -fx-padding: 0 10;
+}
+
+.top-toolbar .icon-button {
+    -fx-min-width: 30;
+    -fx-pref-width: 30;
+    -fx-padding: 0;
+}
+
+.top-toolbar .primary-split-button {
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
+}
+
+.top-toolbar .primary-split-button > .label {
+    -fx-padding: 0 9 0 11;
+}
+
+.top-toolbar .primary-split-button > .arrow-button {
+    -fx-padding: 0 8;
+}
+
+.top-toolbar .combo-box {
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
+}
+
+.zoom-group {
+    -fx-background-color: -app-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 2;
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
+}
+
+.zoom-group .icon-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-min-width: 26;
+    -fx-pref-width: 26;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+}
+
+.zoom-group .icon-button:hover {
+    -fx-background-color: -app-control-hover;
+}
+
+.zoom-group .zoom-readout-button {
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-padding: 0 6;
+    -fx-min-width: 52;
+}
+
 .toolbar-label {
     -fx-text-fill: -app-text-muted;
     -fx-font-size: 12px;
@@ -527,8 +592,9 @@
     -fx-stroke-width: 1;
 }
 
-/* --- ComboBox --- */
-.combo-box {
+/* --- ComboBox & ColorPicker --- */
+.combo-box,
+.color-picker {
     -fx-background-color: -app-control-bg;
     -fx-border-color: -app-border;
     -fx-border-width: 1;
@@ -538,8 +604,23 @@
     -fx-cursor: hand;
 }
 
-.combo-box:hover {
+.combo-box:hover,
+.color-picker:hover {
     -fx-background-color: -app-control-hover;
+}
+
+.combo-box:focused,
+.color-picker:focused {
+    -fx-border-color: -app-accent;
+}
+
+.color-picker > .color-picker-label {
+    -fx-text-fill: -app-text;
+    -fx-font-size: 12px;
+}
+
+.color-picker > .arrow-button > .arrow {
+    -fx-background-color: -app-text-muted;
 }
 
 .combo-box > .list-cell {
@@ -787,6 +868,12 @@
     -fx-padding: 6 9;
 }
 
+.text-field:focused,
+.text-area:focused,
+.numeric-value-field:focused {
+    -fx-border-color: -app-accent;
+}
+
 .text-area .content {
     -fx-background-color: -app-control-bg;
 }
@@ -843,7 +930,7 @@
     -fx-border-width: 0 0 1 0;
 }
 
-/* --- 右インスペクター 4タブ --- */
+/* --- 右インスペクター 5タブ --- */
 .inspector-tabs .tab-header-area {
     -fx-padding: 6 8 0 8;
 }
@@ -857,7 +944,9 @@
 .inspector-tabs .tab {
     -fx-background-color: transparent;
     -fx-background-radius: 7 7 0 0;
-    -fx-padding: 5 11;
+    -fx-border-color: transparent;
+    -fx-border-width: 2 1 0 1;
+    -fx-padding: 5 10;
     -fx-cursor: hand;
 }
 
@@ -872,9 +961,14 @@
 .inspector-tabs .tab:selected,
 .inspector-tabs .tab:selected:hover {
     -fx-background-color: -app-card-bg;
-    -fx-border-color: -app-border -app-border transparent -app-border;
-    -fx-border-width: 1;
+    -fx-border-color: -app-accent -app-border transparent -app-border;
+    -fx-border-width: 2 1 0 1;
     -fx-border-radius: 7 7 0 0;
+}
+
+.inspector-tabs:focused > .tab-header-area > .headers-region > .tab:selected .focus-indicator {
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
 }
 
 .inspector-tabs .tab .tab-label {
@@ -890,6 +984,70 @@
 
 .inspector-tabs .tab-content-area {
     -fx-background-color: -app-surface;
+}
+
+/* --- ペンタブ専用 描画ツールタイルボタン & クイックカラー --- */
+.pen-tool-btn {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-text-fill: -app-text;
+    -fx-font-size: 11.5px;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 6 4;
+    -fx-cursor: hand;
+}
+
+.pen-tool-btn .icon-path {
+    -fx-stroke: -app-icon;
+}
+
+.pen-tool-btn:hover {
+    -fx-background-color: -app-control-hover;
+    -fx-text-fill: -app-text;
+}
+
+.pen-tool-btn:hover .icon-path {
+    -fx-stroke: -app-text;
+}
+
+.pen-tool-btn:selected,
+.pen-tool-btn:selected:hover {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-accent;
+    -fx-text-fill: -app-accent-text;
+    -fx-font-weight: bold;
+}
+
+.pen-tool-btn:selected:hover {
+    -fx-background-color: -app-accent-hover;
+    -fx-border-color: -app-accent-hover;
+}
+
+.pen-tool-btn:selected .icon-path,
+.pen-tool-btn:selected:hover .icon-path {
+    -fx-stroke: -app-accent-text;
+}
+
+.quick-color-btn {
+    -fx-min-width: 22;
+    -fx-pref-width: 22;
+    -fx-max-width: 22;
+    -fx-min-height: 22;
+    -fx-pref-height: 22;
+    -fx-max-height: 22;
+    -fx-padding: 0;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1.5;
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+    -fx-cursor: hand;
+}
+
+.quick-color-btn:hover {
+    -fx-border-color: -app-accent;
+    -fx-border-width: 2;
 }
 
 

@@ -5,6 +5,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -56,6 +57,7 @@ public class NumericSliderControl extends VBox {
 
         titleLabel = new Label(label);
         titleLabel.getStyleClass().add("field-label");
+        titleLabel.setMinWidth(Region.USE_PREF_SIZE);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -93,6 +95,7 @@ public class NumericSliderControl extends VBox {
 
         unitLabel = new Label(unit != null ? unit : "");
         unitLabel.getStyleClass().add("unit-label");
+        unitLabel.setMinWidth(Region.USE_PREF_SIZE);
         if (unit == null || unit.isEmpty()) {
             unitLabel.setVisible(false);
             unitLabel.setManaged(false);
@@ -103,6 +106,7 @@ public class NumericSliderControl extends VBox {
 
         slider = new Slider(min, max, currentValue);
         slider.setBlockIncrement(step);
+        slider.setTooltip(new Tooltip("ダブルクリックで初期値に戻す"));
         slider.setOnMouseClicked(e -> {
             if (e.getClickCount() == 2) {
                 setValue(defaultValue, true);

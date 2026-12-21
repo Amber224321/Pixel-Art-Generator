@@ -52,7 +52,7 @@ public class PenPanelView extends ScrollPane {
         content.getStyleClass().add("inspector-content");
 
         // --- 1. 描画ツール ---
-        VBox toolCard = createCard("描画ツール");
+        VBox toolCard = createCard("描画ツール", null);
         GridPane grid = new GridPane();
         grid.setHgap(6);
         grid.setVgap(6);
@@ -76,7 +76,7 @@ public class PenPanelView extends ScrollPane {
         toolCard.getChildren().addAll(grid, hintLabel);
 
         // --- 2. 描画色 ---
-        VBox colorCard = createCard("描画色");
+        VBox colorCard = createCard("描画色", null);
         HBox colorRow = new HBox(10);
         colorRow.setAlignment(Pos.CENTER_LEFT);
         colorPicker = new ColorPicker(Color.web("#111118"));
@@ -85,7 +85,7 @@ public class PenPanelView extends ScrollPane {
         colorPicker.setTooltip(new Tooltip("描画色を選択"));
         hexLabel = new Label("#111118");
         hexLabel.getStyleClass().add("field-label");
-        hexLabel.setMinWidth(66);
+        hexLabel.setMinWidth(Region.USE_PREF_SIZE);
         hexLabel.setAlignment(Pos.CENTER_RIGHT);
         colorPicker.setOnAction(e -> {
             Color c = colorPicker.getValue();
@@ -95,10 +95,35 @@ public class PenPanelView extends ScrollPane {
             }
         });
         colorRow.getChildren().addAll(colorPicker, hexLabel);
-        colorCard.getChildren().add(colorRow);
+
+        // クイックカラーパレット（ワンクリック色切替）
+        String[] quickHexes = {
+            "#111118", "#555566", "#FFFFFF", "#E63946", "#F77F00",
+            "#FCBF49", "#2A9D8F", "#38BDF8", "#3B82F6", "#A855F7"
+        };
+        FlowPane quickPalette = new FlowPane(5, 5);
+        quickPalette.setAlignment(Pos.CENTER_LEFT);
+        for (String hex : quickHexes) {
+            Button swatch = new Button();
+            swatch.getStyleClass().add("quick-color-btn");
+            swatch.setStyle("-fx-background-color: " + hex + ";");
+            swatch.setTooltip(new Tooltip(hex));
+            swatch.setFocusTraversable(false);
+            swatch.setOnAction(e -> {
+                Color c = Color.web(hex);
+                setDrawColor(c);
+                if (onColorChanged != null) onColorChanged.accept(c);
+            });
+            quickPalette.getChildren().add(swatch);
+        }
+
+        colorCard.getChildren().addAll(colorRow, quickPalette);
 
         // --- 3. ブラシ設定 ---
-        VBox brushCard = createCard("ブラシ設定");
+        Button resetBrushBtn = new Button("リセット");
+        resetBrushBtn.getStyleClass().add("mini-link-button");
+        resetBrushBtn.setTooltip(new Tooltip("ブラシ設定を初期値に戻します"));
+        VBox brushCard = createCard("ブラシ設定", resetBrushBtn);
 
         Label typeLbl = new Label("ブラシ形状");
         typeLbl.getStyleClass().add("field-label");
@@ -142,10 +167,25 @@ public class PenPanelView extends ScrollPane {
             }
         });
 
+        resetBrushBtn.setOnAction(e -> {
+            brushSettings.setBrushType(BrushSettings.BrushType.HARD_ROUND);
+            brushSettings.setSize(4);
+            brushSettings.setOpacity(100);
+            brushSettings.setHardness(50);
+            brushSettings.setSymmetry(BrushSettings.SymmetryMode.NONE);
+            typeCombo.setValue(brushSettings.getBrushType());
+            sizeCtrl.setValue(4);
+            opacityCtrl.setValue(100);
+            hardnessCtrl.setValue(50);
+            symCombo.setValue(brushSettings.getSymmetry());
+            updateHardnessState();
+            notifyBrushChanged();
+        });
+
         brushCard.getChildren().addAll(typeLbl, typeCombo, sizeCtrl, opacityCtrl, hardnessCtrl, symLbl, symCombo);
 
         // --- 4. 図形設定 ---
-        VBox shapeCard = createCard("図形設定");
+        VBox shapeCard = createCard("図形設定", null);
         HBox shapeTypeRow = new HBox(8);
         shapeTypeRow.setAlignment(Pos.CENTER_LEFT);
         Label sLbl = new Label("種類:");
@@ -181,25 +221,31 @@ public class PenPanelView extends ScrollPane {
         setContent(content);
     }
 
-    private VBox createCard(String title) {
+    private VBox createCard(String title, javafx.scene.Node action) {
         VBox card = new VBox(8);
         card.getStyleClass().add("control-card");
+        HBox row = new HBox(6);
+        row.setAlignment(Pos.CENTER_LEFT);
         Label lbl = new Label(title);
         lbl.getStyleClass().add("section-header");
-        card.getChildren().add(lbl);
+        Region sp = new Region();
+        HBox.setHgrow(sp, Priority.ALWAYS);
+        row.getChildren().addAll(lbl, sp);
+        if (action != null) row.getChildren().add(action);
+        card.getChildren().add(row);
         return card;
     }
 
     private void addToolButton(GridPane grid, int col, int row, RetouchToolbarView.ToolMode mode,
                                String iconPath, String text, String tooltip) {
         ToggleButton btn = new ToggleButton(text);
-        btn.setGraphic(Icons.create(iconPath, 14));
+        btn.setGraphic(Icons.create(iconPath, 15));
         btn.setContentDisplay(ContentDisplay.TOP);
         btn.setGraphicTextGap(4);
         btn.setMaxWidth(Double.MAX_VALUE);
         btn.setPrefHeight(52);
         btn.setToggleGroup(toolGroup);
-        btn.getStyleClass().add("retouch-tool-btn");
+        btn.getStyleClass().add("pen-tool-btn");
         btn.setTooltip(new Tooltip(tooltip));
         btn.setOnAction(e -> {
             if (syncingTool) return;
