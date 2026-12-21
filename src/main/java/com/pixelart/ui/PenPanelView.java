@@ -2,6 +2,7 @@ package com.pixelart.ui;
 
 import com.pixelart.model.BrushSettings;
 import com.pixelart.model.TextStamp;
+import com.pixelart.processor.ShapeRenderer;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -60,6 +61,7 @@ public class PenPanelView extends ScrollPane {
     private final VBox stampListBox;
     private final Label stampCountLabel;
     private final List<TextStamp> stamps = new ArrayList<>();
+    private String selectedStampId = null;
 
     private RetouchToolbarView.ToolMode currentTool = RetouchToolbarView.ToolMode.PAN;
 
@@ -202,36 +204,47 @@ public class PenPanelView extends ScrollPane {
         eyeHint.setWrapText(true);
         eyedropperCard.getChildren().addAll(eyedropperAutoReturnCheck, eyeHint);
 
-        // --- 3E. 図形設定 ---
+        // --- 3E. 図形設定（全18種類グリッド） ---
         shapeCard = createCard("図形設定", null);
-        HBox shapeTypeRow = new HBox(8);
-        shapeTypeRow.setAlignment(Pos.CENTER_LEFT);
-        Label sLbl = new Label("種類:");
+        Label sLbl = new Label("図形の種類（全18種）");
         sLbl.getStyleClass().add("field-label");
-        sLbl.setMinWidth(Region.USE_PREF_SIZE);
-        ComboBox<String> sCombo = new ComboBox<>();
-        sCombo.getItems().addAll("矩形", "円・楕円", "直線");
-        sCombo.setValue("矩形");
-        sCombo.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(sCombo, Priority.ALWAYS);
-        sCombo.setOnAction(e -> {
-            if (onShapeTypeChanged == null) return;
-            String t = switch (sCombo.getValue()) {
-                case "円・楕円" -> "OVAL";
-                case "直線" -> "LINE";
-                default -> "RECT";
-            };
-            onShapeTypeChanged.accept(t);
-        });
-        shapeTypeRow.getChildren().addAll(sLbl, sCombo);
-        CheckBox fillCheck = new CheckBox("塗りつぶし");
+
+        GridPane shapeGrid = new GridPane();
+        shapeGrid.setHgap(4);
+        shapeGrid.setVgap(4);
+        for (int i = 0; i < 3; i++) {
+            ColumnConstraints cc = new ColumnConstraints();
+            cc.setPercentWidth(100.0 / 3.0);
+            cc.setFillWidth(true);
+            shapeGrid.getColumnConstraints().add(cc);
+        }
+        ToggleGroup shapeGroup = new ToggleGroup();
+        ShapeRenderer.ShapeKind[] kinds = ShapeRenderer.ShapeKind.values();
+        for (int i = 0; i < kinds.length; i++) {
+            ShapeRenderer.ShapeKind kind = kinds[i];
+            ToggleButton btn = new ToggleButton(kind.getLabel());
+            btn.setToggleGroup(shapeGroup);
+            btn.getStyleClass().add("chip-button");
+            btn.setMaxWidth(Double.MAX_VALUE);
+            btn.setPrefHeight(27);
+            if (kind == ShapeRenderer.ShapeKind.RECT) {
+                btn.setSelected(true);
+            }
+            btn.setOnAction(e -> {
+                btn.setSelected(true);
+                if (onShapeTypeChanged != null) onShapeTypeChanged.accept(kind.getCode());
+            });
+            shapeGrid.add(btn, i % 3, i / 3);
+        }
+
+        CheckBox fillCheck = new CheckBox("塗りつぶし（直線・矢印以外）");
         fillCheck.setOnAction(e -> {
             if (onShapeFilledChanged != null) onShapeFilledChanged.accept(fillCheck.isSelected());
         });
         NumericSliderControl swCtrl = NumericSliderControl.forInt("線幅", 1, 32, 4, 4, "px", v -> {
             if (onShapeStrokeWidthChanged != null) onShapeStrokeWidthChanged.accept((int) Math.round(v));
         });
-        shapeCard.getChildren().addAll(shapeTypeRow, fillCheck, swCtrl);
+        shapeCard.getChildren().addAll(sLbl, shapeGrid, fillCheck, swCtrl);
 
         // --- 3F. テキストスタンプ設定 & 保存一覧 ---
         textStampCard = createCard("テキストスタンプ", null);
@@ -498,6 +511,11 @@ public class PenPanelView extends ScrollPane {
         }
     }
 
+    public void setSelectedStamp(TextStamp stamp) {
+        this.selectedStampId = (stamp != null) ? stamp.getId() : null;
+        refreshStampListUI();
+    }
+
     private void refreshStampListUI() {
         stampListBox.getChildren().clear();
         stampCountLabel.setText(stamps.size() + " / " + MAX_STAMPS);
@@ -516,15 +534,23 @@ public class PenPanelView extends ScrollPane {
         for (TextStamp s : stamps) if (!s.isPinned()) ordered.add(s);
 
         for (TextStamp stamp : ordered) {
+            boolean isSelected = stamp.getId().equals(selectedStampId);
             HBox card = new HBox(7);
             card.setAlignment(Pos.CENTER_LEFT);
             card.getStyleClass().add("layer-card");
-            if (stamp.isPinned()) {
-                card.setStyle("-fx-border-color: -app-accent;");
+            if (isSelected) {
+                card.getStyleClass().add("stamp-card-selected");
             }
             card.setCursor(javafx.scene.Cursor.HAND);
             card.setOnMouseClicked(e -> {
-                if (onSelectTextStamp != null) onSelectTextStamp.accept(stamp);
+                if (isSelected) {
+                    // 選択中カードを再クリックで解除
+                    setSelectedStamp(null);
+                    if (onSelectTextStamp != null) onSelectTextStamp.accept(null);
+                } else {
+                    setSelectedStamp(stamp);
+                    if (onSelectTextStamp != null) onSelectTextStamp.accept(stamp);
+                }
             });
 
             ImageView iv = new ImageView(stamp.getFxImage());
@@ -546,8 +572,12 @@ public class PenPanelView extends ScrollPane {
             String sizeStr = stamp.getImage() != null
                 ? stamp.getImage().getWidth() + "×" + stamp.getImage().getHeight()
                 : "-";
-            Label metaLbl = new Label(typeTag + " ・ " + sizeStr + (stamp.isPinned() ? " ・ ピン留め" : ""));
-            metaLbl.getStyleClass().add("hint-label");
+            String statusSuffix = isSelected ? " ・ 【選択中】" : (stamp.isPinned() ? " ・ ピン留め" : "");
+            Label metaLbl = new Label(typeTag + " ・ " + sizeStr + statusSuffix);
+            metaLbl.getStyleClass().add(isSelected ? "section-header" : "hint-label");
+            if (isSelected) {
+                metaLbl.setStyle("-fx-font-size: 11px;");
+            }
             info.getChildren().addAll(nameLbl, metaLbl);
 
             ToggleButton pinBtn = new ToggleButton();
@@ -579,6 +609,10 @@ public class PenPanelView extends ScrollPane {
             delBtn.setFocusTraversable(false);
             delBtn.setOnMouseClicked(e -> e.consume());
             delBtn.setOnAction(e -> {
+                if (stamp.getId().equals(selectedStampId)) {
+                    selectedStampId = null;
+                    if (onSelectTextStamp != null) onSelectTextStamp.accept(null);
+                }
                 stamps.remove(stamp);
                 refreshStampListUI();
             });

@@ -519,18 +519,10 @@ public class CanvasView extends StackPane {
         double sx1 = drawX + (dragCurrDocX / (double) dw) * drawW;
         double sy1 = drawY + (dragCurrDocY / (double) dh) * drawH;
 
-        double rx = Math.min(sx0, sx1), ry = Math.min(sy0, sy1);
-        double rw = Math.abs(sx1 - sx0), rh = Math.abs(sy1 - sy0);
-
-        g.setStroke(drawColor);
-        g.setFill(drawColor);
-        g.setLineWidth(Math.max(1.5, brushSize * (drawW / dw)));
-
-        switch (shapeType) {
-            case "LINE" -> g.strokeLine(sx0, sy0, sx1, sy1);
-            case "RECT" -> { if (shapeFilled) g.fillRect(rx, ry, rw, rh); else g.strokeRect(rx, ry, rw, rh); }
-            case "OVAL" -> { if (shapeFilled) g.fillOval(rx, ry, rw, rh); else g.strokeOval(rx, ry, rw, rh); }
-        }
+        com.pixelart.processor.ShapeRenderer.drawFx(
+            g, shapeType, sx0, sy0, sx1, sy1,
+            drawColor, Math.max(1.5, brushSize * (drawW / dw)), shapeFilled
+        );
     }
 
     private void drawCheckerboard(GraphicsContext g, double x, double y, double w, double h) {

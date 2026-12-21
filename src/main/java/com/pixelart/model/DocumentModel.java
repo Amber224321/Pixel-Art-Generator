@@ -485,29 +485,10 @@ public class DocumentModel {
         ImageLayer active = getActiveLayer();
         if (active == null || active.isLocked()) return;
         Graphics2D g = active.getImage().createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setColor(color);
-        g.setStroke(new BasicStroke(Math.max(1, strokeWidth), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-
-        int rx = Math.min(x0, x1);
-        int ry = Math.min(y0, y1);
-        int rw = Math.abs(x1 - x0);
-        int rh = Math.abs(y1 - y0);
-
-        switch (shapeType) {
-            case "LINE" -> g.drawLine(x0, y0, x1, y1);
-            case "RECT" -> {
-                if (filled) g.fillRect(rx, ry, rw, rh);
-                else g.drawRect(rx, ry, rw, rh);
-            }
-            case "OVAL" -> {
-                if (filled) g.fillOval(rx, ry, rw, rh);
-                else g.drawOval(rx, ry, rw, rh);
-            }
-        }
+        com.pixelart.processor.ShapeRenderer.drawAwt(g, shapeType, x0, y0, x1, y1, color, strokeWidth, filled);
         g.dispose();
         active.invalidateThumbnail();
-        commitHistory("図形描画");
+        commitHistory("図形描画: " + com.pixelart.processor.ShapeRenderer.ShapeKind.fromCode(shapeType).getLabel());
     }
 
     public void floodFillActiveLayer(int startX, int startY, int fillArgb) {

@@ -1050,6 +1050,13 @@
     -fx-border-width: 2;
 }
 
+.stamp-card-selected {
+    -fx-background-color: -app-surface-elevated;
+    -fx-border-color: -app-accent;
+    -fx-border-width: 2;
+    -fx-padding: 5 7;
+}
+
 .stamp-mini-btn {
     -fx-background-color: -app-control-bg;
     -fx-border-color: -app-border;

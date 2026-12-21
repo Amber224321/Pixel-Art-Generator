@@ -289,6 +289,9 @@ public class MainView extends BorderPane {
         activeTool = mode;
         retouchToolbarView.syncSelectedTool(mode);
         if (inspectorView != null) {
+            if (mode != RetouchToolbarView.ToolMode.TEXT) {
+                inspectorView.getPenPanel().setSelectedStamp(null);
+            }
             inspectorView.getPenPanel().syncSelectedTool(mode);
         }
         canvasView.setToolMode(mode);
@@ -365,6 +368,7 @@ public class MainView extends BorderPane {
                 case ESCAPE -> {
                     if (canvasView.hasPendingStamp()) {
                         canvasView.clearPendingStamp();
+                        inspectorView.getPenPanel().setSelectedStamp(null);
                         statusBarView.setStatus("スタンプ配置をキャンセルしました");
                         event.consume();
                     } else if (canvasView.getPendingCropRect() != null) {
@@ -459,10 +463,17 @@ public class MainView extends BorderPane {
     }
 
     private void beginStampPlacement(TextStamp stamp) {
-        if (stamp == null || !documentModel.hasDocument()) return;
+        if (stamp == null) {
+            canvasView.clearPendingStamp();
+            inspectorView.getPenPanel().setSelectedStamp(null);
+            statusBarView.setStatus("スタンプの選択を解除しました");
+            return;
+        }
+        if (!documentModel.hasDocument()) return;
         setActiveTool(RetouchToolbarView.ToolMode.TEXT);
         canvasView.setPendingStamp(stamp);
-        statusBarView.setStatus("スタンプ「" + stamp.getDisplayLabel() + "」配置中：キャンバス上の好きな位置をクリック（Escでキャンセル）");
+        inspectorView.getPenPanel().setSelectedStamp(stamp);
+        statusBarView.setStatus("スタンプ「" + stamp.getDisplayLabel() + "」選択中：キャンバスをクリックして書き込み（Escまたは再クリックで解除）");
     }
 
     private void placeTextStamp(TextStamp stamp, int dispX, int dispY, int docX, int docY) {
@@ -507,7 +518,8 @@ public class MainView extends BorderPane {
             runRenderPipeline(false);
         }
 
-        // 貼り付け完了後、履歴順を最新へ更新
+        // 貼り付け完了後、選択解除して履歴順を最新へ更新
+        inspectorView.getPenPanel().setSelectedStamp(null);
         inspectorView.getPenPanel().addOrUpdateStamp(stamp);
         statusBarView.setStatus("スタンプ「" + stamp.getDisplayLabel() + "」をキャンバスに書き込みました");
     }
