@@ -3,6 +3,7 @@ package com.pixelart.ui;
 import com.pixelart.model.BrushSettings;
 import com.pixelart.model.DocumentModel;
 import com.pixelart.model.LayerManager;
+import com.pixelart.model.TextStamp;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
@@ -47,6 +48,11 @@ public class CanvasView extends StackPane {
         void onCropRectChanged(int x, int y, int w, int h);
     }
 
+    @FunctionalInterface
+    public interface StampPlaceListener {
+        void onStampPlaced(TextStamp stamp, int dispX, int dispY, int docX, int docY);
+    }
+
     private final Canvas canvas;
     private final LayerManager layerManager;
     private final DocumentModel documentModel;
@@ -64,12 +70,16 @@ public class CanvasView extends StackPane {
     private Color drawColor = Color.web("#111118");
 
     // ツールオプション
-    private BrushSettings brushSettings = new BrushSettings();
+    private BrushSettings penBrushSettings = new BrushSettings();
+    private BrushSettings eraserBrushSettings = new BrushSettings();
     private int brushSize = 4; // 図形線幅用
     private int wandTolerance = 25;
+    private int bucketTolerance = 0;
+    private boolean bucketContiguous = true;
     private double cropAspectRatio = 0.0; // 0 = 自由
     private String shapeType = "RECT";    // LINE, RECT, OVAL
     private boolean shapeFilled = false;
+    private TextStamp pendingStamp = null;
 
     // インタラクション状態
     private double splitRatio = 0.5;
@@ -107,6 +117,8 @@ public class CanvasView extends StackPane {
     private Runnable onDocumentMutated;
     private Consumer<Color> onColorPicked;
     private BiConsumer<Integer, Integer> onTextPlacementRequested;
+    private StampPlaceListener onStampPlaced;
+    private Runnable onStampCancelled;
     private CropListener onCropChanged;
 
     public CanvasView(LayerManager layerManager, DocumentModel documentModel) {
@@ -306,17 +318,25 @@ public class CanvasView extends StackPane {
 
         // 対称描画ガイド線（ペン・消しゴム選択時）
         if ((toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER)
-            && brushSettings.getSymmetry() != BrushSettings.SymmetryMode.NONE
+            && getActiveBrushSettings().getSymmetry() != BrushSettings.SymmetryMode.NONE
             && displayMode != DisplayMode.ORIGINAL) {
             drawSymmetryGuides(g, drawX, drawY, drawW, drawH);
         }
 
         // ブラシ / 1ドットハイライト（ペン・消しゴム・塗りつぶし・スポイト）
-        if ((toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER
+        if (pendingStamp == null
+            && (toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER
                 || toolMode == RetouchToolbarView.ToolMode.BUCKET || toolMode == RetouchToolbarView.ToolMode.EYEDROPPER)
             && displayMode != DisplayMode.ORIGINAL
             && hoverPx >= 0 && hoverPx < imgW && hoverPy >= 0 && hoverPy < imgH) {
             drawBrushCursorPreview(g, drawX, drawY, drawW, drawH, imgW, imgH);
+        }
+
+        // テキストスタンプ配置プレビュー（カーソル追従）
+        if (pendingStamp != null && pendingStamp.getFxImage() != null
+            && displayMode != DisplayMode.ORIGINAL
+            && hoverPx >= 0 && hoverPx < imgW && hoverPy >= 0 && hoverPy < imgH) {
+            drawStampPreview(g, drawX, drawY, drawW, drawH);
         }
 
         g.restore();
@@ -332,8 +352,43 @@ public class CanvasView extends StackPane {
         }
     }
 
+    private void drawStampPreview(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
+        Image fx = pendingStamp.getFxImage();
+        if (fx == null) return;
+        double cx = drawX + (hoverPx + 0.5) * scale;
+        double cy = drawY + (hoverPy + 0.5) * scale;
+
+        double pw, ph;
+        if (pendingStamp.isPixelMode()) {
+            pw = fx.getWidth() * scale;
+            ph = fx.getHeight() * scale;
+        } else {
+            double docToView = documentModel.hasDocument() ? (drawW / documentModel.getWidth()) : scale;
+            pw = fx.getWidth() * docToView;
+            ph = fx.getHeight() * docToView;
+        }
+        double px = cx - pw / 2.0;
+        double py = cy - ph / 2.0;
+
+        g.save();
+        g.setGlobalAlpha(0.78);
+        g.setImageSmoothing(!pendingStamp.isPixelMode());
+        g.drawImage(fx, px, py, pw, ph);
+        g.setGlobalAlpha(1.0);
+        g.setStroke(Color.web("#38BDF8"));
+        g.setLineWidth(1.4);
+        g.setLineDashes(5, 3);
+        g.strokeRect(px, py, pw, ph);
+        g.setLineDashes(null);
+        g.restore();
+    }
+
+    private BrushSettings getActiveBrushSettings() {
+        return toolMode == RetouchToolbarView.ToolMode.ERASER ? eraserBrushSettings : penBrushSettings;
+    }
+
     private void drawSymmetryGuides(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
-        BrushSettings.SymmetryMode sym = brushSettings.getSymmetry();
+        BrushSettings.SymmetryMode sym = getActiveBrushSettings().getSymmetry();
         g.save();
         g.setStroke(Color.rgb(56, 189, 248, 0.72));
         g.setLineWidth(1.2);
@@ -352,7 +407,8 @@ public class CanvasView extends StackPane {
 
     private void drawBrushCursorPreview(GraphicsContext g, double drawX, double drawY, double drawW, double drawH, int imgW, int imgH) {
         boolean isBrushTool = (toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER);
-        int sz = isBrushTool ? brushSettings.getSize() : 1;
+        BrushSettings activeBrush = getActiveBrushSettings();
+        int sz = isBrushTool ? activeBrush.getSize() : 1;
 
         double cx = drawX + (hoverPx + 0.5) * scale;
         double cy = drawY + (hoverPy + 0.5) * scale;
@@ -372,7 +428,7 @@ public class CanvasView extends StackPane {
         double diam = sz * scale;
         double rx = cx - diam / 2.0;
         double ry = cy - diam / 2.0;
-        boolean square = (brushSettings.getBrushType() == BrushSettings.BrushType.SQUARE);
+        boolean square = (activeBrush.getBrushType() == BrushSettings.BrushType.SQUARE);
 
         g.setStroke(Color.rgb(0, 0, 0, 0.75));
         g.setLineWidth(2.2);
@@ -638,21 +694,36 @@ public class CanvasView extends StackPane {
         if (this.toolMode != RetouchToolbarView.ToolMode.CROP) {
             pendingCropRect = null;
         }
+        if (this.toolMode != RetouchToolbarView.ToolMode.TEXT) {
+            pendingStamp = null;
+        }
         redraw();
     }
     public void setDrawColor(Color color) { if (color != null) this.drawColor = color; }
-    public void setBrushSettings(BrushSettings settings) {
-        if (settings != null) {
-            this.brushSettings = settings;
-            redraw();
-        }
+    public void setBrushSettings(BrushSettings penSettings, BrushSettings eraserSettings) {
+        if (penSettings != null) this.penBrushSettings = penSettings;
+        if (eraserSettings != null) this.eraserBrushSettings = eraserSettings;
+        redraw();
     }
-    public BrushSettings getBrushSettings() { return brushSettings; }
     public void setBrushSize(int size) { this.brushSize = Math.max(1, Math.min(64, size)); }
     public void setWandTolerance(int tol) { this.wandTolerance = Math.max(0, Math.min(100, tol)); }
+    public void setBucketTolerance(int tol) { this.bucketTolerance = Math.max(0, Math.min(100, tol)); }
+    public void setBucketContiguous(boolean contiguous) { this.bucketContiguous = contiguous; }
     public void setCropAspectRatio(double ratio) { this.cropAspectRatio = Math.max(0.0, ratio); }
     public void setShapeType(String type) { this.shapeType = type; }
     public void setShapeFilled(boolean filled) { this.shapeFilled = filled; }
+
+    public void setPendingStamp(TextStamp stamp) {
+        this.pendingStamp = stamp;
+        redraw();
+    }
+    public boolean hasPendingStamp() { return pendingStamp != null; }
+    public void clearPendingStamp() {
+        if (pendingStamp != null) {
+            pendingStamp = null;
+            redraw();
+        }
+    }
 
     public int[] getPendingCropRect() { return pendingCropRect; }
     public void clearPendingCropRect() { pendingCropRect = null; redraw(); }
@@ -807,7 +878,14 @@ public class CanvasView extends StackPane {
                 }
             }
             case TEXT -> {
-                if (docPt != null && onTextPlacementRequested != null) {
+                if (pendingStamp != null) {
+                    if (dispPt != null && docPt != null && onStampPlaced != null) {
+                        TextStamp stampToPlace = pendingStamp;
+                        pendingStamp = null;
+                        redraw();
+                        onStampPlaced.onStampPlaced(stampToPlace, dispPt[0], dispPt[1], docPt[0], docPt[1]);
+                    }
+                } else if (docPt != null && onTextPlacementRequested != null) {
                     onTextPlacementRequested.accept(docPt[0], docPt[1]);
                 }
             }
@@ -827,24 +905,25 @@ public class CanvasView extends StackPane {
             case BUCKET -> {
                 if (pixelateMode && displayMode != DisplayMode.ORIGINAL && dispPt != null) {
                     layerManager.pushUndoState();
-                    layerManager.floodFill(dispPt[0], dispPt[1], toArgb(drawColor));
+                    layerManager.floodFill(dispPt[0], dispPt[1], toArgb(drawColor), bucketTolerance, bucketContiguous);
                     invalidateImageCache();
                     redraw();
                     if (onRetouchChanged != null) onRetouchChanged.run();
                 } else if (!pixelateMode && docPt != null) {
-                    documentModel.floodFillActiveLayer(docPt[0], docPt[1], toArgb(drawColor));
+                    documentModel.floodFillActiveLayer(docPt[0], docPt[1], toArgb(drawColor), bucketTolerance, bucketContiguous);
                     if (onDocumentMutated != null) onDocumentMutated.run();
                 }
             }
             case PEN, ERASER -> {
                 boolean erase = (toolMode == RetouchToolbarView.ToolMode.ERASER);
+                BrushSettings activeBrush = getActiveBrushSettings();
                 int rgb = toArgb(drawColor) & 0xFFFFFF;
                 if (pixelateMode && displayMode != DisplayMode.ORIGINAL && dispPt != null) {
                     layerManager.pushUndoState();
                     drawingPixelRetouch = true;
                     lastDrawPx = dispPt[0];
                     lastDrawPy = dispPt[1];
-                    layerManager.drawBrushStroke(dispPt[0], dispPt[1], dispPt[0], dispPt[1], rgb, brushSettings, erase);
+                    layerManager.drawBrushStroke(dispPt[0], dispPt[1], dispPt[0], dispPt[1], rgb, activeBrush, erase);
                     invalidateImageCache();
                     redraw();
                     if (onRetouchChanged != null) onRetouchChanged.run();
@@ -852,7 +931,7 @@ public class CanvasView extends StackPane {
                     drawingDocBrush = true;
                     lastDrawPx = docPt[0];
                     lastDrawPy = docPt[1];
-                    documentModel.drawBrushStroke(docPt[0], docPt[1], docPt[0], docPt[1], rgb, brushSettings, erase);
+                    documentModel.drawBrushStroke(docPt[0], docPt[1], docPt[0], docPt[1], rgb, activeBrush, erase);
                     if (onDocumentMutated != null) onDocumentMutated.run();
                 }
             }
@@ -906,7 +985,7 @@ public class CanvasView extends StackPane {
                 hoverPx = pt[0];
                 hoverPy = pt[1];
                 int rgb = toArgb(drawColor) & 0xFFFFFF;
-                layerManager.drawBrushStroke(lastDrawPx, lastDrawPy, pt[0], pt[1], rgb, brushSettings, toolMode == RetouchToolbarView.ToolMode.ERASER);
+                layerManager.drawBrushStroke(lastDrawPx, lastDrawPy, pt[0], pt[1], rgb, getActiveBrushSettings(), toolMode == RetouchToolbarView.ToolMode.ERASER);
                 lastDrawPx = pt[0];
                 lastDrawPy = pt[1];
                 invalidateImageCache();
@@ -920,7 +999,7 @@ public class CanvasView extends StackPane {
                 hoverPx = docPt[0];
                 hoverPy = docPt[1];
                 int rgb = toArgb(drawColor) & 0xFFFFFF;
-                documentModel.drawBrushStroke(lastDrawPx, lastDrawPy, docPt[0], docPt[1], rgb, brushSettings, toolMode == RetouchToolbarView.ToolMode.ERASER);
+                documentModel.drawBrushStroke(lastDrawPx, lastDrawPy, docPt[0], docPt[1], rgb, getActiveBrushSettings(), toolMode == RetouchToolbarView.ToolMode.ERASER);
                 lastDrawPx = docPt[0];
                 lastDrawPy = docPt[1];
                 if (onDocumentMutated != null) onDocumentMutated.run();
@@ -991,7 +1070,7 @@ public class CanvasView extends StackPane {
         boolean hoverChanged = (newPx != hoverPx || newPy != hoverPy);
         hoverPx = newPx;
         hoverPy = newPy;
-        if (hoverChanged && (toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER
+        if (hoverChanged && (pendingStamp != null || toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER
                 || toolMode == RetouchToolbarView.ToolMode.BUCKET || toolMode == RetouchToolbarView.ToolMode.EYEDROPPER)) {
             redraw();
         }
@@ -1025,5 +1104,7 @@ public class CanvasView extends StackPane {
     public void setOnDocumentMutated(Runnable listener) { this.onDocumentMutated = listener; }
     public void setOnColorPicked(Consumer<Color> listener) { this.onColorPicked = listener; }
     public void setOnTextPlacementRequested(BiConsumer<Integer, Integer> listener) { this.onTextPlacementRequested = listener; }
+    public void setOnStampPlaced(StampPlaceListener listener) { this.onStampPlaced = listener; }
+    public void setOnStampCancelled(Runnable listener) { this.onStampCancelled = listener; }
     public void setOnCropChanged(CropListener listener) { this.onCropChanged = listener; }
 }

@@ -21,7 +21,8 @@
 .toolbar-button,
 .toolbar-toggle,
 .icon-button,
-.step-arrow-btn {
+.step-arrow-btn,
+.stamp-mini-btn {
     -fx-border-color: #ffffff #404040 #404040 #ffffff;
     -fx-border-width: 1.5;
 }
@@ -32,7 +33,10 @@
 .toolbar-toggle:selected,
 .toolbar-toggle:selected:hover,
 .icon-button:pressed,
-.step-arrow-btn:pressed {
+.step-arrow-btn:pressed,
+.stamp-mini-btn:pressed,
+.stamp-mini-btn:selected,
+.stamp-mini-btn:selected:hover {
     -fx-border-color: #404040 #ffffff #ffffff #404040;
 }
 

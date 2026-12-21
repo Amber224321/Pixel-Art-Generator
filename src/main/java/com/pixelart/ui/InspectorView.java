@@ -21,7 +21,8 @@ public class InspectorView extends BorderPane {
     private final LayerPanelView layerPanel;
     private final InfoPanelView infoPanel;
 
-    public InspectorView(DocumentModel doc, ImageEditConfig editConfig, PixelConfig pixelConfig, BrushSettings brushSettings) {
+    public InspectorView(DocumentModel doc, ImageEditConfig editConfig, PixelConfig pixelConfig,
+                         BrushSettings penBrushSettings, BrushSettings eraserBrushSettings) {
         getStyleClass().add("inspector-panel");
         setPrefWidth(356);
         setMinWidth(316);
@@ -34,7 +35,7 @@ public class InspectorView extends BorderPane {
         pixelControlPanel.setPrefWidth(USE_COMPUTED_SIZE);
         pixelControlPanel.setMaxWidth(Double.MAX_VALUE);
 
-        penPanel = new PenPanelView(brushSettings);
+        penPanel = new PenPanelView(penBrushSettings, eraserBrushSettings);
         layerPanel = new LayerPanelView(doc);
         infoPanel = new InfoPanelView();
 

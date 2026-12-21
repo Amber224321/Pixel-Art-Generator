@@ -50,7 +50,8 @@ public class MainView extends BorderPane {
     private final DocumentModel documentModel;
     private final ImageEditConfig editConfig;
     private final PixelConfig pixelConfig;
-    private final BrushSettings brushSettings;
+    private final BrushSettings penBrushSettings;
+    private final BrushSettings eraserBrushSettings;
     private final LayerManager layerManager;
     private final ThemeManager themeManager;
 
@@ -84,7 +85,9 @@ public class MainView extends BorderPane {
         this.documentModel = new DocumentModel();
         this.editConfig = new ImageEditConfig();
         this.pixelConfig = new PixelConfig();
-        this.brushSettings = new BrushSettings();
+        this.penBrushSettings = new BrushSettings();
+        this.eraserBrushSettings = new BrushSettings();
+        this.eraserBrushSettings.setSize(8);
         this.layerManager = new LayerManager();
         this.prefs = Preferences.userNodeForPackage(MainView.class);
 
@@ -184,7 +187,7 @@ public class MainView extends BorderPane {
         toolOptionsBar.setOnWandToleranceChanged(t -> canvasView.setWandTolerance(t));
 
         canvasView = new CanvasView(layerManager, documentModel);
-        canvasView.setBrushSettings(brushSettings);
+        canvasView.setBrushSettings(penBrushSettings, eraserBrushSettings);
         canvasView.setDrawColor(retouchToolbarView.getDrawColor());
         canvasView.setOnOpenFileRequest(this::openFileChooser);
         canvasView.setZoomChangeListener(scale -> {
@@ -210,14 +213,17 @@ public class MainView extends BorderPane {
         });
         canvasView.setOnColorPicked(color -> {
             setDrawColor(color);
-            setActiveTool(RetouchToolbarView.ToolMode.PEN);
+            if (inspectorView != null && inspectorView.getPenPanel().isEyedropperAutoReturn()) {
+                setActiveTool(RetouchToolbarView.ToolMode.PEN);
+            }
             String hex = String.format("#%02X%02X%02X",
                 (int) Math.round(color.getRed() * 255),
                 (int) Math.round(color.getGreen() * 255),
                 (int) Math.round(color.getBlue() * 255));
             statusBarView.setStatus("スポイトで色を取得: " + hex);
         });
-        canvasView.setOnTextPlacementRequested(this::openTextInsertDialog);
+        canvasView.setOnTextPlacementRequested((x, y) -> openTextStampDialog(null));
+        canvasView.setOnStampPlaced(this::placeTextStamp);
 
         BorderPane centerContainer = new BorderPane();
         centerContainer.setTop(toolOptionsBar);
@@ -225,7 +231,7 @@ public class MainView extends BorderPane {
         setCenter(centerContainer);
 
         // --- 4. 右 5タブ統合インスペクター ---
-        inspectorView = new InspectorView(documentModel, editConfig, pixelConfig, brushSettings);
+        inspectorView = new InspectorView(documentModel, editConfig, pixelConfig, penBrushSettings, eraserBrushSettings);
 
         inspectorView.getImageEditPanel().setOnEditChanged(() -> {
             dirtyEdit = true;
@@ -240,9 +246,14 @@ public class MainView extends BorderPane {
         inspectorView.getPenPanel().setOnToolChanged(this::setActiveTool);
         inspectorView.getPenPanel().setOnColorChanged(this::setDrawColor);
         inspectorView.getPenPanel().setOnBrushSettingsChanged(() -> canvasView.redraw());
+        inspectorView.getPenPanel().setOnBucketToleranceChanged(tol -> canvasView.setBucketTolerance(tol));
+        inspectorView.getPenPanel().setOnBucketContiguousChanged(contig -> canvasView.setBucketContiguous(contig));
         inspectorView.getPenPanel().setOnShapeStrokeWidthChanged(sz -> canvasView.setBrushSize(sz));
         inspectorView.getPenPanel().setOnShapeTypeChanged(t -> canvasView.setShapeType(t));
         inspectorView.getPenPanel().setOnShapeFilledChanged(f -> canvasView.setShapeFilled(f));
+        inspectorView.getPenPanel().setOnCreateTextStampRequest(() -> openTextStampDialog(null));
+        inspectorView.getPenPanel().setOnSelectTextStamp(this::beginStampPlacement);
+        inspectorView.getPenPanel().setOnEditTextStamp(this::openTextStampDialog);
         inspectorView.getPenPanel().setDrawColor(retouchToolbarView.getDrawColor());
         inspectorView.getPenPanel().syncSelectedTool(activeTool);
 
@@ -329,13 +340,13 @@ public class MainView extends BorderPane {
                 case T -> { setActiveTool(RetouchToolbarView.ToolMode.TEXT); inspectorView.selectPenTab(); event.consume(); }
                 case OPEN_BRACKET -> {
                     if (activeTool == RetouchToolbarView.ToolMode.PEN || activeTool == RetouchToolbarView.ToolMode.ERASER) {
-                        inspectorView.getPenPanel().setBrushSize(brushSettings.getSize() - 1);
+                        inspectorView.getPenPanel().adjustActiveBrushSize(-1);
                         event.consume();
                     }
                 }
                 case CLOSE_BRACKET -> {
                     if (activeTool == RetouchToolbarView.ToolMode.PEN || activeTool == RetouchToolbarView.ToolMode.ERASER) {
-                        inspectorView.getPenPanel().setBrushSize(brushSettings.getSize() + 1);
+                        inspectorView.getPenPanel().adjustActiveBrushSize(1);
                         event.consume();
                     }
                 }
@@ -352,7 +363,11 @@ public class MainView extends BorderPane {
                     }
                 }
                 case ESCAPE -> {
-                    if (canvasView.getPendingCropRect() != null) {
+                    if (canvasView.hasPendingStamp()) {
+                        canvasView.clearPendingStamp();
+                        statusBarView.setStatus("スタンプ配置をキャンセルしました");
+                        event.consume();
+                    } else if (canvasView.getPendingCropRect() != null) {
                         canvasView.clearPendingCropRect();
                         event.consume();
                     } else if (documentModel.hasSelection()) {
@@ -401,71 +416,97 @@ public class MainView extends BorderPane {
         statusBarView.setStatus("選択範囲を解除しました");
     }
 
-    private void openTextInsertDialog(int docX, int docY) {
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle("テキストレイヤーを追加");
-        dialog.setHeaderText(String.format("配置位置: X=%d, Y=%d", docX, docY));
-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+    private void openTextStampDialog(TextStamp editingTarget) {
+        if (!documentModel.hasDocument()) {
+            statusBarView.setStatus("先に画像を読み込んでください");
+            return;
+        }
+        BufferedImage disp = layerManager.getCompositedImage();
+        int dispH = disp != null ? disp.getHeight() : documentModel.getHeight();
+        int suggestedPixSize = Math.max(10, Math.min(36, dispH / 8));
+        int suggestedNormalSize = Math.max(24, Math.min(180, documentModel.getHeight() / 10));
 
-        GridPane grid = new GridPane();
-        grid.setHgap(10);
-        grid.setVgap(8);
-        grid.setPadding(new Insets(10));
+        TextStampDialog dialog = new TextStampDialog(
+            primaryStage,
+            retouchToolbarView.getDrawColor(),
+            suggestedPixSize,
+            suggestedNormalSize,
+            editingTarget
+        );
+        dialog.showAndWait().ifPresent(created -> {
+            if (editingTarget != null) {
+                editingTarget.setText(created.getText());
+                editingTarget.setPixelMode(created.isPixelMode());
+                editingTarget.setImage(created.getImage());
+                editingTarget.setFontFamily(created.getFontFamily());
+                editingTarget.setFontSize(created.getFontSize());
+                editingTarget.setBold(created.isBold());
+                editingTarget.setFillColor(created.getFillColor());
+                editingTarget.setStrokeColor(created.getStrokeColor());
+                editingTarget.setStrokeWidth(created.getStrokeWidth());
+                editingTarget.setDropShadow(created.isDropShadow());
+                editingTarget.setThreshold(created.getThreshold());
+                editingTarget.setManuallyEdited(created.isManuallyEdited());
+                inspectorView.getPenPanel().addOrUpdateStamp(editingTarget);
+                beginStampPlacement(editingTarget);
+            } else {
+                beginStampPlacement(created);
+            }
+        });
+    }
 
-        TextArea textArea = new TextArea("PIXEL ART");
-        textArea.setPrefRowCount(3);
-        textArea.setPrefColumnCount(22);
+    private void beginStampPlacement(TextStamp stamp) {
+        if (stamp == null || !documentModel.hasDocument()) return;
+        setActiveTool(RetouchToolbarView.ToolMode.TEXT);
+        canvasView.setPendingStamp(stamp);
+        statusBarView.setStatus("スタンプ「" + stamp.getDisplayLabel() + "」配置中：キャンバス上の好きな位置をクリック（Escでキャンセル）");
+    }
 
-        ComboBox<String> fontCombo = new ComboBox<>();
-        fontCombo.getItems().addAll("Meiryo", "Yu Gothic UI", "Segoe UI", "Consolas", "Impact", "Arial");
-        fontCombo.setValue("Meiryo");
+    private void placeTextStamp(TextStamp stamp, int dispX, int dispY, int docX, int docY) {
+        if (stamp == null || stamp.getImage() == null || !documentModel.hasDocument()) return;
 
-        Spinner<Integer> sizeSpin = new Spinner<>(8, 300, Math.max(24, documentModel.getHeight() / 10));
-        sizeSpin.setEditable(true);
-
-        CheckBox boldCheck = new CheckBox("太字");
-        boldCheck.setSelected(true);
-
-        ColorPicker fillPicker = new ColorPicker(retouchToolbarView.getDrawColor());
-        ColorPicker strokePicker = new ColorPicker(javafx.scene.paint.Color.BLACK);
-        Spinner<Integer> strokeSpin = new Spinner<>(0, 20, 2);
-        CheckBox shadowCheck = new CheckBox("ドロップシャドウ");
-        shadowCheck.setSelected(true);
-
-        grid.add(new Label("テキスト:"), 0, 0);
-        grid.add(textArea, 1, 0, 2, 1);
-        grid.add(new Label("フォント:"), 0, 1);
-        grid.add(fontCombo, 1, 1);
-        grid.add(boldCheck, 2, 1);
-        grid.add(new Label("サイズ (px):"), 0, 2);
-        grid.add(sizeSpin, 1, 2);
-        grid.add(new Label("文字色:"), 0, 3);
-        grid.add(fillPicker, 1, 3);
-        grid.add(new Label("縁取り色 / 太さ:"), 0, 4);
-        grid.add(strokePicker, 1, 4);
-        grid.add(strokeSpin, 2, 4);
-        grid.add(shadowCheck, 1, 5);
-
-        dialog.getDialogPane().setContent(grid);
-        dialog.showAndWait().ifPresent(res -> {
-            if (res == ButtonType.OK && !textArea.getText().isBlank()) {
-                javafx.scene.paint.Color fc = fillPicker.getValue();
-                javafx.scene.paint.Color sc = strokePicker.getValue();
-                documentModel.addTextLayer(
-                    textArea.getText(), docX, docY,
-                    fontCombo.getValue(), sizeSpin.getValue(), boldCheck.isSelected(),
-                    new java.awt.Color((float) fc.getRed(), (float) fc.getGreen(), (float) fc.getBlue(), (float) fc.getOpacity()),
-                    new java.awt.Color((float) sc.getRed(), (float) sc.getGreen(), (float) sc.getBlue(), (float) sc.getOpacity()),
-                    strokeSpin.getValue(), shadowCheck.isSelected()
-                );
+        boolean pixelateOn = editConfig.isPixelateEnabled();
+        if (stamp.isPixelMode()) {
+            boolean asNewLayer = inspectorView.getPenPanel().isPixelStampAsNewLayer();
+            if (!asNewLayer && pixelateOn && canvasView.getDisplayMode() != CanvasView.DisplayMode.ORIGINAL) {
+                layerManager.pushUndoState();
+                layerManager.stampOnRetouchLayer(stamp.getImage(), dispX, dispY);
+                canvasView.invalidateImageCache();
+                canvasView.redraw();
+                syncHistoryAndUndoUI();
+            } else {
+                BufferedImage disp = layerManager.getCompositedImage();
+                double scaleX = (pixelateOn && disp != null && disp.getWidth() > 0)
+                    ? (documentModel.getWidth() / (double) disp.getWidth()) : 1.0;
+                double scaleY = (pixelateOn && disp != null && disp.getHeight() > 0)
+                    ? (documentModel.getHeight() / (double) disp.getHeight()) : 1.0;
+                int drawW = Math.max(1, (int) Math.round(stamp.getImage().getWidth() * scaleX));
+                int drawH = Math.max(1, (int) Math.round(stamp.getImage().getHeight() * scaleY));
+                documentModel.applyStamp(stamp.getImage(), docX, docY, drawW, drawH,
+                    stamp.getDisplayLabel(), asNewLayer, true);
                 dirtyComposite = true;
                 dirtyEdit = true;
                 inspectorView.getLayerPanel().refresh();
                 syncHistoryAndUndoUI();
                 runRenderPipeline(false);
-                statusBarView.setStatus("テキストレイヤーを追加しました");
             }
-        });
+        } else {
+            // 通常テキスト（非ピクセル）は常に新規レイヤーとして上に追加
+            documentModel.applyStamp(
+                stamp.getImage(), docX, docY,
+                stamp.getImage().getWidth(), stamp.getImage().getHeight(),
+                stamp.getDisplayLabel(), true, false
+            );
+            dirtyComposite = true;
+            dirtyEdit = true;
+            inspectorView.getLayerPanel().refresh();
+            syncHistoryAndUndoUI();
+            runRenderPipeline(false);
+        }
+
+        // 1回貼ったらスタンプ一覧（最大12件＋ピン留め保護）へ自動保存
+        inspectorView.getPenPanel().addOrUpdateStamp(stamp);
+        statusBarView.setStatus("スタンプ「" + stamp.getDisplayLabel() + "」を配置し、一覧に保存しました");
     }
 
     private void openResizeDialog() {

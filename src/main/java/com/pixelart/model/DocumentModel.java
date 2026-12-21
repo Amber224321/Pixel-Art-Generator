@@ -511,12 +511,31 @@ public class DocumentModel {
     }
 
     public void floodFillActiveLayer(int startX, int startY, int fillArgb) {
+        floodFillActiveLayer(startX, startY, fillArgb, 0, true);
+    }
+
+    public void floodFillActiveLayer(int startX, int startY, int fillArgb, int tolerancePct, boolean contiguous) {
         ImageLayer active = getActiveLayer();
         if (active == null || active.isLocked()) return;
         if (startX < 0 || startX >= width || startY < 0 || startY >= height) return;
         int[] data = ((DataBufferInt) active.getImage().getRaster().getDataBuffer()).getData();
         int target = data[startY * width + startX];
-        if (target == fillArgb) return;
+        if (tolerancePct <= 0 && target == fillArgb) return;
+        double maxDist = (Math.max(0, Math.min(100, tolerancePct)) / 100.0) * 441.673;
+
+        if (!contiguous) {
+            for (int py = 0; py < height; py++) {
+                for (int px = 0; px < width; px++) {
+                    if (selectionMask != null && !selectionMask[py][px]) continue;
+                    if (isArgbWithinTolerance(data[py * width + px], target, maxDist)) {
+                        data[py * width + px] = fillArgb;
+                    }
+                }
+            }
+            active.invalidateThumbnail();
+            commitHistory("同色すべて塗りつぶし");
+            return;
+        }
 
         boolean[][] visited = new boolean[height][width];
         ArrayDeque<int[]> q = new ArrayDeque<>();
@@ -532,7 +551,7 @@ public class DocumentModel {
             for (int[] d : dirs) {
                 int nx = px + d[0], ny = py + d[1];
                 if (nx >= 0 && nx < width && ny >= 0 && ny < height && !visited[ny][nx]) {
-                    if (data[ny * width + nx] == target) {
+                    if (isArgbWithinTolerance(data[ny * width + nx], target, maxDist)) {
                         visited[ny][nx] = true;
                         q.add(new int[]{nx, ny});
                     }
@@ -541,6 +560,58 @@ public class DocumentModel {
         }
         active.invalidateThumbnail();
         commitHistory("塗りつぶし");
+    }
+
+    private static boolean isArgbWithinTolerance(int c1, int c2, double maxDist) {
+        if (c1 == c2) return true;
+        if (maxDist <= 0.001) return false;
+        int a1 = (c1 >>> 24) & 0xFF;
+        int a2 = (c2 >>> 24) & 0xFF;
+        if (Math.abs(a1 - a2) > maxDist * 0.6) return false;
+        int dr = ((c1 >>> 16) & 0xFF) - ((c2 >>> 16) & 0xFF);
+        int dg = ((c1 >>> 8) & 0xFF) - ((c2 >>> 8) & 0xFF);
+        int db = (c1 & 0xFF) - (c2 & 0xFF);
+        return Math.sqrt(dr * dr + dg * dg + db * db) <= maxDist;
+    }
+
+    /**
+     * スタンプ画像をドキュメント上（中心 docCenterX, docCenterY）に貼り付けます。
+     * @param asNewLayer trueなら新規レイヤーとして追加、falseならアクティブレイヤーへ直接描画
+     * @param drawW ドキュメント座標上での描画幅
+     * @param drawH ドキュメント座標上での描画高さ
+     * @param nearestNeighbor ドット文字スタンプ時はニアレストネイバーで鮮明に拡大
+     */
+    public void applyStamp(BufferedImage stampImg, int docCenterX, int docCenterY,
+                           int drawW, int drawH, String label, boolean asNewLayer, boolean nearestNeighbor) {
+        if (!hasDocument() || stampImg == null || drawW <= 0 || drawH <= 0) return;
+        int x = docCenterX - drawW / 2;
+        int y = docCenterY - drawH / 2;
+
+        if (asNewLayer) {
+            BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = canvas.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                nearestNeighbor ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR : RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(stampImg, x, y, drawW, drawH, null);
+            g.dispose();
+
+            String layerName = "T: " + (label != null && !label.isBlank() ? label : "スタンプ");
+            ImageLayer layer = new ImageLayer(layerName, canvas);
+            int insertIdx = Math.min(layers.size(), Math.max(0, activeLayerIndex + 1));
+            layers.add(insertIdx, layer);
+            activeLayerIndex = insertIdx;
+            commitHistory("スタンプ追加: " + (label != null ? label : "スタンプ"));
+        } else {
+            ImageLayer active = getActiveLayer();
+            if (active == null || active.isLocked()) return;
+            Graphics2D g = active.getImage().createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                nearestNeighbor ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR : RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(stampImg, x, y, drawW, drawH, null);
+            g.dispose();
+            active.invalidateThumbnail();
+            commitHistory("スタンプ直描き: " + (label != null ? label : "スタンプ"));
+        }
     }
 
     // --- マルチレイヤー高速合成 (ブレンドモード対応) ---

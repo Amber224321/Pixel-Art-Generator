@@ -1050,6 +1050,41 @@
     -fx-border-width: 2;
 }
 
+.stamp-mini-btn {
+    -fx-background-color: -app-control-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 1;
+    -fx-min-width: 24;
+    -fx-pref-width: 24;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-padding: 0;
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+    -fx-cursor: hand;
+}
+
+.stamp-mini-btn .icon-path {
+    -fx-stroke: -app-icon;
+}
+
+.stamp-mini-btn:hover {
+    -fx-background-color: -app-control-hover;
+}
+
+.stamp-mini-btn:selected,
+.stamp-mini-btn:selected:hover,
+.stamp-mini-btn:pressed {
+    -fx-background-color: -app-accent;
+    -fx-border-color: -app-accent;
+}
+
+.stamp-mini-btn:selected .icon-path,
+.stamp-mini-btn:selected:hover .icon-path,
+.stamp-mini-btn:pressed .icon-path {
+    -fx-stroke: -app-accent-text;
+}
+
 
 /* --- コンパクト数値スピナー (スライダー連動用) --- */
 .numeric-spinner {

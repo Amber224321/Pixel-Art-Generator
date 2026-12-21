@@ -34,7 +34,8 @@ public class LayerManager {
     private final Deque<RetouchSnapshot> undoStack = new ArrayDeque<>();
     private final Deque<RetouchSnapshot> redoStack = new ArrayDeque<>();
 
-    public LayerManager() {}
+    public LayerManager() {
+    }
 
     public void setSourceImage(BufferedImage source) {
         this.layer1Source = source;
@@ -52,8 +53,8 @@ public class LayerManager {
         this.layer2Pixelated = pixelated;
         if (pixelated != null) {
             if (layer3Retouch == null
-                || layer3Retouch.getWidth() != pixelated.getWidth()
-                || layer3Retouch.getHeight() != pixelated.getHeight()) {
+                    || layer3Retouch.getWidth() != pixelated.getWidth()
+                    || layer3Retouch.getHeight() != pixelated.getHeight()) {
                 resetRetouchBuffer(pixelated.getWidth(), pixelated.getHeight());
                 undoStack.clear();
                 redoStack.clear();
@@ -66,24 +67,48 @@ public class LayerManager {
         this.erasedMask = new boolean[height][width];
     }
 
-    public BufferedImage getLayer1Source() { return layer1Source; }
-    public BufferedImage getLayer2Pixelated() { return layer2Pixelated; }
-    public BufferedImage getLayer3Retouch() { return layer3Retouch; }
+    public BufferedImage getLayer1Source() {
+        return layer1Source;
+    }
 
-    public boolean isShowLayer1() { return showLayer1; }
-    public void setShowLayer1(boolean showLayer1) { this.showLayer1 = showLayer1; }
+    public BufferedImage getLayer2Pixelated() {
+        return layer2Pixelated;
+    }
 
-    public boolean isShowLayer2() { return showLayer2; }
-    public void setShowLayer2(boolean showLayer2) { this.showLayer2 = showLayer2; }
+    public BufferedImage getLayer3Retouch() {
+        return layer3Retouch;
+    }
 
-    public boolean isShowLayer3() { return showLayer3; }
-    public void setShowLayer3(boolean showLayer3) { this.showLayer3 = showLayer3; }
+    public boolean isShowLayer1() {
+        return showLayer1;
+    }
+
+    public void setShowLayer1(boolean showLayer1) {
+        this.showLayer1 = showLayer1;
+    }
+
+    public boolean isShowLayer2() {
+        return showLayer2;
+    }
+
+    public void setShowLayer2(boolean showLayer2) {
+        this.showLayer2 = showLayer2;
+    }
+
+    public boolean isShowLayer3() {
+        return showLayer3;
+    }
+
+    public void setShowLayer3(boolean showLayer3) {
+        this.showLayer3 = showLayer3;
+    }
 
     /**
      * 編集開始前に呼び出し、Undoスタックに現在状態を保存します。
      */
     public void pushUndoState() {
-        if (layer3Retouch == null || erasedMask == null) return;
+        if (layer3Retouch == null || erasedMask == null)
+            return;
         undoStack.push(new RetouchSnapshot(layer3Retouch, erasedMask));
         while (undoStack.size() > MAX_UNDO_HISTORY) {
             undoStack.removeLast();
@@ -91,11 +116,17 @@ public class LayerManager {
         redoStack.clear();
     }
 
-    public boolean canUndo() { return !undoStack.isEmpty(); }
-    public boolean canRedo() { return !redoStack.isEmpty(); }
+    public boolean canUndo() {
+        return !undoStack.isEmpty();
+    }
+
+    public boolean canRedo() {
+        return !redoStack.isEmpty();
+    }
 
     public boolean undo() {
-        if (undoStack.isEmpty() || layer3Retouch == null || erasedMask == null) return false;
+        if (undoStack.isEmpty() || layer3Retouch == null || erasedMask == null)
+            return false;
         redoStack.push(new RetouchSnapshot(layer3Retouch, erasedMask));
         RetouchSnapshot prev = undoStack.pop();
         this.layer3Retouch = prev.overlayCopy;
@@ -104,7 +135,8 @@ public class LayerManager {
     }
 
     public boolean redo() {
-        if (redoStack.isEmpty() || layer3Retouch == null || erasedMask == null) return false;
+        if (redoStack.isEmpty() || layer3Retouch == null || erasedMask == null)
+            return false;
         undoStack.push(new RetouchSnapshot(layer3Retouch, erasedMask));
         RetouchSnapshot next = redoStack.pop();
         this.layer3Retouch = next.overlayCopy;
@@ -113,15 +145,19 @@ public class LayerManager {
     }
 
     public void drawPixel(int x, int y, int argb) {
-        if (layer3Retouch == null || erasedMask == null) return;
-        if (x < 0 || x >= layer3Retouch.getWidth() || y < 0 || y >= layer3Retouch.getHeight()) return;
+        if (layer3Retouch == null || erasedMask == null)
+            return;
+        if (x < 0 || x >= layer3Retouch.getWidth() || y < 0 || y >= layer3Retouch.getHeight())
+            return;
         erasedMask[y][x] = false;
         layer3Retouch.setRGB(x, y, argb);
     }
 
     public void erasePixel(int x, int y) {
-        if (layer3Retouch == null || erasedMask == null) return;
-        if (x < 0 || x >= layer3Retouch.getWidth() || y < 0 || y >= layer3Retouch.getHeight()) return;
+        if (layer3Retouch == null || erasedMask == null)
+            return;
+        if (x < 0 || x >= layer3Retouch.getWidth() || y < 0 || y >= layer3Retouch.getHeight())
+            return;
         layer3Retouch.setRGB(x, y, 0);
         erasedMask[y][x] = true;
     }
@@ -142,10 +178,17 @@ public class LayerManager {
             } else {
                 drawPixel(x0, y0, argb);
             }
-            if (x0 == x1 && y0 == y1) break;
+            if (x0 == x1 && y0 == y1)
+                break;
             int e2 = 2 * err;
-            if (e2 > -dy) { err -= dy; x0 += sx; }
-            if (e2 < dx) { err += dx; y0 += sy; }
+            if (e2 > -dy) {
+                err -= dy;
+                x0 += sx;
+            }
+            if (e2 < dx) {
+                err += dx;
+                y0 += sy;
+            }
         }
     }
 
@@ -153,7 +196,8 @@ public class LayerManager {
      * 高機能ブラシエンジン（丸/四角/ソフト/スプレー/ディザ/不透明度/対称）を使ってレタッチ層に描画します。
      */
     public void drawBrushStroke(int x0, int y0, int x1, int y1, int rgb, BrushSettings settings, boolean erase) {
-        if (layer3Retouch == null || erasedMask == null) return;
+        if (layer3Retouch == null || erasedMask == null)
+            return;
         int w = layer3Retouch.getWidth();
         int h = layer3Retouch.getHeight();
 
@@ -173,7 +217,7 @@ public class LayerManager {
                     // 半透明描画：未編集ピクセルなら下地(layer2)の色とブレンドして自然に重ねる
                     int cur = layer3Retouch.getRGB(px, py);
                     if (((cur >>> 24) & 0xFF) == 0 && layer2Pixelated != null
-                        && px < layer2Pixelated.getWidth() && py < layer2Pixelated.getHeight()) {
+                            && px < layer2Pixelated.getWidth() && py < layer2Pixelated.getHeight()) {
                         layer3Retouch.setRGB(px, py, layer2Pixelated.getRGB(px, py));
                     }
                     BrushEngine.blendPixelOnImage(layer3Retouch, px, py, sr, sg, sb, alpha, false);
@@ -186,39 +230,139 @@ public class LayerManager {
      * 合成画像上で同色領域を塗りつぶします（4近傍）。
      */
     public void floodFill(int startX, int startY, int fillArgb) {
+        floodFill(startX, startY, fillArgb, 0, true);
+    }
+
+    public void floodFill(int startX, int startY, int fillArgb, int tolerancePct, boolean contiguous) {
         BufferedImage composited = getCompositedImage();
-        if (composited == null || layer3Retouch == null || erasedMask == null) return;
+        if (composited == null || layer3Retouch == null || erasedMask == null)
+            return;
 
         int w = composited.getWidth();
         int h = composited.getHeight();
-        if (startX < 0 || startX >= w || startY < 0 || startY >= h) return;
+        if (startX < 0 || startX >= w || startY < 0 || startY >= h)
+            return;
 
         int targetArgb = composited.getRGB(startX, startY);
-        if (targetArgb == fillArgb) return;
+        if (tolerancePct <= 0 && targetArgb == fillArgb)
+            return;
+        double maxDist = (Math.max(0, Math.min(100, tolerancePct)) / 100.0) * 441.673;
+
+        if (!contiguous) {
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    if (isColorWithinTolerance(composited.getRGB(x, y), targetArgb, maxDist)) {
+                        drawPixel(x, y, fillArgb);
+                    }
+                }
+            }
+            return;
+        }
 
         boolean[][] visited = new boolean[h][w];
         ArrayDeque<int[]> queue = new ArrayDeque<>();
-        queue.add(new int[]{startX, startY});
+        queue.add(new int[] { startX, startY });
         visited[startY][startX] = true;
 
+        int[][] dirs = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
         while (!queue.isEmpty()) {
             int[] pt = queue.poll();
             int x = pt[0];
             int y = pt[1];
             drawPixel(x, y, fillArgb);
 
-            int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
             for (int[] d : dirs) {
                 int nx = x + d[0];
                 int ny = y + d[1];
                 if (nx >= 0 && nx < w && ny >= 0 && ny < h && !visited[ny][nx]) {
-                    if (composited.getRGB(nx, ny) == targetArgb) {
+                    if (isColorWithinTolerance(composited.getRGB(nx, ny), targetArgb, maxDist)) {
                         visited[ny][nx] = true;
-                        queue.add(new int[]{nx, ny});
+                        queue.add(new int[] { nx, ny });
                     }
                 }
             }
         }
+    }
+
+    private static boolean isColorWithinTolerance(int argb1, int argb2, double maxDist) {
+        if (argb1 == argb2)
+            return true;
+        int a1 = (argb1 >>> 24) & 0xFF;
+        int a2 = (argb2 >>> 24) & 0xFF;
+        if (maxDist <= 0.001)
+            return false;
+        if (Math.abs(a1 - a2) > maxDist * 0.6)
+            return false;
+        int dr = ((argb1 >>> 16) & 0xFF) - ((argb2 >>> 16) & 0xFF);
+        int dg = ((argb1 >>> 8) & 0xFF) - ((argb2 >>> 8) & 0xFF);
+        int db = (argb1 & 0xFF) - (argb2 & 0xFF);
+        return Math.sqrt(dr * dr + dg * dg + db * db) <= maxDist;
+    }
+
+    /**
+     * ドット文字スタンプをレタッチ層（Pixel化 ON 時のピクセル座標）へ直接スタンプ描画します。
+     */
+    public void stampOnRetouchLayer(BufferedImage stampImg, int centerX, int centerY) {
+        if (stampImg == null || layer3Retouch == null || erasedMask == null)
+            return;
+        int w = layer3Retouch.getWidth();
+        int h = layer3Retouch.getHeight();
+        int sw = stampImg.getWidth();
+        int sh = stampImg.getHeight();
+        int startX = centerX - sw / 2;
+        int startY = centerY - sh / 2;
+
+        for (int sy = 0; sy < sh; sy++) {
+            int ty = startY + sy;
+            if (ty < 0 || ty >= h)
+                continue;
+            for (int sx = 0; sx < sw; sx++) {
+                int tx = startX + sx;
+                if (tx < 0 || tx >= w)
+                    continue;
+                int srcArgb = stampImg.getRGB(sx, sy);
+                int sa = (srcArgb >>> 24) & 0xFF;
+                if (sa == 0)
+                    continue;
+                if (sa == 255) {
+                    drawPixel(tx, ty, srcArgb);
+                } else {
+                    int dstArgb = getCompositedPixel(tx, ty);
+                    drawPixel(tx, ty, alphaOver(dstArgb, srcArgb));
+                }
+            }
+        }
+    }
+
+    private static int alphaOver(int dst, int src) {
+        double sa = ((src >>> 24) & 0xFF) / 255.0;
+        double da = ((dst >>> 24) & 0xFF) / 255.0;
+        double outA = sa + da * (1.0 - sa);
+        if (outA <= 0.0001)
+            return 0;
+        int sr = (src >>> 16) & 0xFF, sg = (src >>> 8) & 0xFF, sb = src & 0xFF;
+        int dr = (dst >>> 16) & 0xFF, dg = (dst >>> 8) & 0xFF, db = dst & 0xFF;
+        int r = (int) Math.round((sr * sa + dr * da * (1.0 - sa)) / outA);
+        int g = (int) Math.round((sg * sa + dg * da * (1.0 - sa)) / outA);
+        int b = (int) Math.round((sb * sa + db * da * (1.0 - sa)) / outA);
+        int a = (int) Math.round(outA * 255.0);
+        return (Math.min(255, Math.max(0, a)) << 24)
+                | (Math.min(255, Math.max(0, r)) << 16)
+                | (Math.min(255, Math.max(0, g)) << 8)
+                | Math.min(255, Math.max(0, b));
+    }
+
+    private int getCompositedPixel(int x, int y) {
+        if (layer3Retouch != null) {
+            int r = layer3Retouch.getRGB(x, y);
+            if (((r >>> 24) & 0xFF) > 0)
+                return r;
+        }
+        if (erasedMask != null && erasedMask[y][x])
+            return 0;
+        if (layer2Pixelated != null)
+            return layer2Pixelated.getRGB(x, y);
+        return 0;
     }
 
     public BufferedImage getCompositedImage() {
@@ -242,7 +386,7 @@ public class LayerManager {
 
         // Layer 3: Retouch Overlay + Erased Mask 適用
         if (showLayer3 && layer3Retouch != null && erasedMask != null
-            && layer3Retouch.getWidth() == width && layer3Retouch.getHeight() == height) {
+                && layer3Retouch.getWidth() == width && layer3Retouch.getHeight() == height) {
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
                     if (erasedMask[y][x]) {
