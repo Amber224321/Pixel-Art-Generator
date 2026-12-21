@@ -150,6 +150,7 @@ public class PenPanelView extends ScrollPane {
         shapeTypeRow.setAlignment(Pos.CENTER_LEFT);
         Label sLbl = new Label("種類:");
         sLbl.getStyleClass().add("field-label");
+        sLbl.setMinWidth(Region.USE_PREF_SIZE);
         ComboBox<String> sCombo = new ComboBox<>();
         sCombo.getItems().addAll("矩形", "円・楕円", "直線");
         sCombo.setValue("矩形");

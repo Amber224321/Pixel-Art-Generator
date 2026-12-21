@@ -567,7 +567,7 @@
     -fx-background-color: transparent;
     -fx-text-fill: -app-text;
     -fx-background-radius: 5;
-    -fx-padding: 6 10;
+    -fx-padding: 4 10;
 }
 
 .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:hover,

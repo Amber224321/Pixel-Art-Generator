@@ -186,6 +186,7 @@ public class TopToolbarView extends HBox {
         themeCombo.setValue(ThemeManager.Theme.MODERN_DARK);
         themeCombo.getStyleClass().add("theme-combo");
         themeCombo.setPrefWidth(190);
+        themeCombo.setVisibleRowCount(ThemeManager.Theme.values().length + 2);
         themeCombo.setTooltip(new Tooltip("UIテーマを切替"));
         themeCombo.setOnAction(e -> {
             if (syncingTheme) return;
