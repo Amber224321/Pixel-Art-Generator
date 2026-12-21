@@ -434,6 +434,8 @@ public class MainView extends BorderPane {
             editingTarget
         );
         dialog.showAndWait().ifPresent(created -> {
+            setActiveTool(RetouchToolbarView.ToolMode.TEXT);
+            inspectorView.selectPenTab();
             if (editingTarget != null) {
                 editingTarget.setText(created.getText());
                 editingTarget.setPixelMode(created.isPixelMode());
@@ -448,9 +450,10 @@ public class MainView extends BorderPane {
                 editingTarget.setThreshold(created.getThreshold());
                 editingTarget.setManuallyEdited(created.isManuallyEdited());
                 inspectorView.getPenPanel().addOrUpdateStamp(editingTarget);
-                beginStampPlacement(editingTarget);
+                statusBarView.setStatus("文字スタンプ「" + editingTarget.getDisplayLabel() + "」を更新保存しました（一覧からクリックして書き込み）");
             } else {
-                beginStampPlacement(created);
+                inspectorView.getPenPanel().addOrUpdateStamp(created);
+                statusBarView.setStatus("文字スタンプ「" + created.getDisplayLabel() + "」を保存しました（一覧からクリックして書き込み）");
             }
         });
     }
@@ -504,9 +507,9 @@ public class MainView extends BorderPane {
             runRenderPipeline(false);
         }
 
-        // 1回貼ったらスタンプ一覧（最大12件＋ピン留め保護）へ自動保存
+        // 貼り付け完了後、履歴順を最新へ更新
         inspectorView.getPenPanel().addOrUpdateStamp(stamp);
-        statusBarView.setStatus("スタンプ「" + stamp.getDisplayLabel() + "」を配置し、一覧に保存しました");
+        statusBarView.setStatus("スタンプ「" + stamp.getDisplayLabel() + "」をキャンバスに書き込みました");
     }
 
     private void openResizeDialog() {

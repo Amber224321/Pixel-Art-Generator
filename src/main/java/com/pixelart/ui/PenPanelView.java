@@ -503,7 +503,7 @@ public class PenPanelView extends ScrollPane {
         stampCountLabel.setText(stamps.size() + " / " + MAX_STAMPS);
 
         if (stamps.isEmpty()) {
-            Label empty = new Label("まだ保存されたスタンプはありません。\n「テキストスタンプを作成...」から作成して貼るとここに自動保存されます。");
+            Label empty = new Label("まだ保存されたスタンプはありません。\n「テキストスタンプを作成...」で文字を保存するとここに並び、クリックでキャンバスへ書き込みできます。");
             empty.getStyleClass().add("hint-label");
             empty.setWrapText(true);
             stampListBox.getChildren().add(empty);

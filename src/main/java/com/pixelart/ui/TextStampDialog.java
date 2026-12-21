@@ -55,6 +55,7 @@ public class TextStampDialog {
     private final ColorPicker dotDrawColorPicker;
     private final CheckBox gridCheck;
     private final Button undoBtn;
+    private final Button zoomPercentBtn;
 
     private EditTool editTool = EditTool.PEN;
     private BufferedImage workingImage;
@@ -65,6 +66,13 @@ public class TextStampDialog {
     private int lastGx = -1, lastGy = -1;
     private boolean draggingEdit = false;
     private boolean dragErasing = false;
+
+    // ズーム & パン状態
+    private double zoomFactor = 1.0; // 1.0 = 画面フィット基準
+    private double panX = 0.0;
+    private double panY = 0.0;
+    private boolean panning = false;
+    private double panStartMouseX, panStartMouseY, panStartX, panStartY;
 
     private TextStamp resultStamp = null;
 
@@ -154,8 +162,41 @@ public class TextStampDialog {
 
         pixelEditBar = new HBox(6, penBtn, eraserBtn, pickBtn, dotDrawColorPicker, gridCheck, undoBtn, flipHBtn, flipVBtn, clearBtn);
         pixelEditBar.setAlignment(Pos.CENTER_LEFT);
-        pixelEditBar.setPadding(new Insets(8, 10, 8, 10));
+        pixelEditBar.setPadding(new Insets(6, 10, 6, 10));
         pixelEditBar.getStyleClass().add("tool-options-bar");
+
+        // ズーム操作バー（ドット文字・通常文字の両方で常時利用可能）
+        Button zoomOutBtn = new Button();
+        zoomOutBtn.setGraphic(Icons.create(Icons.ZOOM_OUT, 13));
+        zoomOutBtn.getStyleClass().add("icon-button");
+        zoomOutBtn.setTooltip(new Tooltip("縮小 (ホイール下)"));
+        zoomOutBtn.setOnAction(e -> adjustZoom(1.0 / 1.25));
+
+        zoomPercentBtn = new Button("100%");
+        zoomPercentBtn.getStyleClass().add("zoom-readout-button");
+        zoomPercentBtn.setTooltip(new Tooltip("クリックで画面にフィット（ズームリセット）"));
+        zoomPercentBtn.setOnAction(e -> resetZoomAndPan());
+
+        Button zoomInBtn = new Button();
+        zoomInBtn.setGraphic(Icons.create(Icons.ZOOM_IN, 13));
+        zoomInBtn.getStyleClass().add("icon-button");
+        zoomInBtn.setTooltip(new Tooltip("拡大 (ホイール上)"));
+        zoomInBtn.setOnAction(e -> adjustZoom(1.25));
+
+        Button zoomFitBtn = new Button();
+        zoomFitBtn.setGraphic(Icons.create(Icons.FIT_SCREEN, 13));
+        zoomFitBtn.getStyleClass().add("icon-button");
+        zoomFitBtn.setTooltip(new Tooltip("画面にフィット"));
+        zoomFitBtn.setOnAction(e -> resetZoomAndPan());
+
+        HBox zoomGroup = new HBox(2, zoomOutBtn, zoomPercentBtn, zoomInBtn, zoomFitBtn);
+        zoomGroup.getStyleClass().add("zoom-group");
+        zoomGroup.setAlignment(Pos.CENTER);
+
+        Label panHint = new Label("ホイールで拡大縮小 / 中ドラッグで移動");
+        panHint.getStyleClass().add("hint-label");
+        Region infoSpacer = new Region();
+        HBox.setHgrow(infoSpacer, Priority.ALWAYS);
 
         editCanvas = new Canvas(520, 420);
         canvasHolder = new StackPane(editCanvas);
@@ -176,8 +217,9 @@ public class TextStampDialog {
 
         infoLabel = new Label("サイズ: -");
         infoLabel.getStyleClass().add("hint-label");
-        HBox infoBar = new HBox(10, infoLabel);
-        infoBar.setPadding(new Insets(6, 12, 6, 12));
+        HBox infoBar = new HBox(10, infoLabel, infoSpacer, panHint, zoomGroup);
+        infoBar.setAlignment(Pos.CENTER_LEFT);
+        infoBar.setPadding(new Insets(5, 12, 5, 12));
         infoBar.getStyleClass().add("status-bar");
 
         VBox leftPane = new VBox(0, pixelEditBar, canvasHolder, infoBar);
@@ -355,7 +397,8 @@ public class TextStampDialog {
         cancelBtn.getStyleClass().add("toolbar-button");
         cancelBtn.setOnAction(e -> stage.close());
 
-        Button confirmBtn = new Button("スタンプとして配置");
+        Button confirmBtn = new Button(editingTarget != null ? "変更を保存" : "文字を保存");
+        confirmBtn.setGraphic(Icons.create(Icons.SAVE, 14));
         confirmBtn.getStyleClass().add("primary-button");
         confirmBtn.setOnAction(e -> {
             if (workingImage == null) return;
@@ -545,6 +588,12 @@ public class TextStampDialog {
     }
 
     private void setupCanvasInteraction() {
+        editCanvas.setOnScroll(e -> {
+            if (workingImage == null) return;
+            double factor = e.getDeltaY() > 0 ? 1.2 : (1.0 / 1.2);
+            adjustZoom(factor);
+            e.consume();
+        });
         editCanvas.setOnMouseMoved(e -> {
             if (!pixelModeBtn.isSelected()) return;
             int[] pt = toPixelCoord(e.getX(), e.getY());
@@ -562,6 +611,14 @@ public class TextStampDialog {
             redrawCanvas();
         });
         editCanvas.setOnMousePressed(e -> {
+            if (e.getButton() == MouseButton.MIDDLE || (e.getButton() == MouseButton.PRIMARY && e.isShiftDown())) {
+                panning = true;
+                panStartMouseX = e.getX();
+                panStartMouseY = e.getY();
+                panStartX = panX;
+                panStartY = panY;
+                return;
+            }
             if (!pixelModeBtn.isSelected() || workingImage == null) return;
             int[] pt = toPixelCoord(e.getX(), e.getY());
             if (pt == null) return;
@@ -586,6 +643,12 @@ public class TextStampDialog {
             redrawCanvas();
         });
         editCanvas.setOnMouseDragged(e -> {
+            if (panning) {
+                panX = panStartX + (e.getX() - panStartMouseX);
+                panY = panStartY + (e.getY() - panStartMouseY);
+                redrawCanvas();
+                return;
+            }
             if (!draggingEdit || workingImage == null) return;
             int[] pt = toPixelCoord(e.getX(), e.getY());
             if (pt == null) return;
@@ -596,7 +659,30 @@ public class TextStampDialog {
             hoverGy = pt[1];
             redrawCanvas();
         });
-        editCanvas.setOnMouseReleased(e -> draggingEdit = false);
+        editCanvas.setOnMouseReleased(e -> {
+            draggingEdit = false;
+            panning = false;
+        });
+    }
+
+    private void adjustZoom(double factor) {
+        zoomFactor = Math.max(0.25, Math.min(8.0, zoomFactor * factor));
+        updateZoomLabel();
+        redrawCanvas();
+    }
+
+    private void resetZoomAndPan() {
+        zoomFactor = 1.0;
+        panX = 0.0;
+        panY = 0.0;
+        updateZoomLabel();
+        redrawCanvas();
+    }
+
+    private void updateZoomLabel() {
+        if (zoomPercentBtn != null) {
+            zoomPercentBtn.setText(Math.round(zoomFactor * 100) + "%");
+        }
     }
 
     private void applyDot(int x, int y, boolean erase) {
@@ -665,15 +751,19 @@ public class TextStampDialog {
         double availW = Math.max(20, cw - pad * 2);
         double availH = Math.max(20, ch - pad * 2);
         int iw = workingImage.getWidth(), ih = workingImage.getHeight();
-        double scale = Math.min(availW / iw, availH / ih);
+        double baseScale = Math.min(availW / iw, availH / ih);
         if (pixelModeBtn.isSelected()) {
-            scale = Math.max(1.0, Math.floor(scale));
+            baseScale = Math.max(1.0, Math.floor(baseScale));
         } else {
-            scale = Math.min(4.0, scale);
+            baseScale = Math.min(4.0, baseScale);
+        }
+        double scale = baseScale * zoomFactor;
+        if (pixelModeBtn.isSelected()) {
+            scale = Math.max(1.0, scale);
         }
         double dw = iw * scale, dh = ih * scale;
-        double dx = Math.floor((cw - dw) / 2.0);
-        double dy = Math.floor((ch - dh) / 2.0);
+        double dx = Math.floor((cw - dw) / 2.0 + panX);
+        double dy = Math.floor((ch - dh) / 2.0 + panY);
         return new double[]{dx, dy, dw, dh, scale};
     }
 
