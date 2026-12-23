@@ -387,14 +387,25 @@ public class MainView extends BorderPane {
     private void applyPendingCrop() {
         int[] r = canvasView.getPendingCropRect();
         if (r == null || r[2] < 1 || r[3] < 1) return;
-        documentModel.crop(r[0], r[1], r[2], r[3]);
+        boolean activeOnly = toolOptionsBar.isCropActiveLayerOnly();
+        if (activeOnly) {
+            if (!documentModel.cropActiveLayerOnly(r[0], r[1], r[2], r[3])) {
+                statusBarView.setStatus("選択中のレイヤーがロックされているため切り抜きできません");
+                return;
+            }
+        } else {
+            documentModel.crop(r[0], r[1], r[2], r[3]);
+        }
         canvasView.clearPendingCropRect();
         dirtyComposite = true;
         dirtyEdit = true;
         inspectorView.getLayerPanel().refresh();
         syncHistoryAndUndoUI();
-        runRenderPipeline(true);
-        statusBarView.setStatus(String.format("クロップを実行しました (%d × %d px)", r[2], r[3]));
+        runRenderPipeline(!activeOnly);
+        statusBarView.setStatus(String.format(
+            activeOnly ? "選択レイヤーのみ切り抜きを実行しました (%d × %d px)" : "クロップを実行しました (%d × %d px)",
+            r[2], r[3]
+        ));
     }
 
     private void deleteSelection() {

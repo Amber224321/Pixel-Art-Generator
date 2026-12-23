@@ -15,6 +15,7 @@ import java.util.function.IntConsumer;
 public class ToolOptionsBar extends HBox {
 
     private final HBox cropControls = new HBox(8);
+    private final CheckBox cropActiveLayerOnlyCheck = new CheckBox("選択レイヤーのみ（他レイヤー維持）");
     private final HBox selectControls = new HBox(8);
     private final HBox wandToleranceBox = new HBox(6);
 
@@ -51,13 +52,15 @@ public class ToolOptionsBar extends HBox {
             };
             onCropAspectChanged.accept(r);
         });
+        cropActiveLayerOnlyCheck.setTooltip(new Tooltip("ONにすると他のレイヤー（複製レイヤーなど）やキャンバスサイズは変えず、選択中のレイヤーだけ枠外を切り抜きます"));
+
         Button applyCropBtn = new Button("クロップ確定 (Enter)");
         applyCropBtn.getStyleClass().add("primary-button");
         applyCropBtn.setOnAction(e -> { if (onApplyCrop != null) onApplyCrop.run(); });
         Button cancelCropBtn = new Button("キャンセル");
         cancelCropBtn.getStyleClass().add("toolbar-button");
         cancelCropBtn.setOnAction(e -> { if (onCancelCrop != null) onCancelCrop.run(); });
-        cropControls.getChildren().addAll(ratioLbl, ratioCombo, applyCropBtn, cancelCropBtn);
+        cropControls.getChildren().addAll(ratioLbl, ratioCombo, cropActiveLayerOnlyCheck, applyCropBtn, cancelCropBtn);
 
         // --- 選択 & マジックワンドオプション ---
         selectControls.setAlignment(Pos.CENTER_LEFT);
@@ -157,6 +160,10 @@ public class ToolOptionsBar extends HBox {
     private void setGroupVisible(javafx.scene.Node n, boolean v) {
         n.setVisible(v);
         n.setManaged(v);
+    }
+
+    public boolean isCropActiveLayerOnly() {
+        return cropActiveLayerOnlyCheck.isSelected();
     }
 
     public void setOnApplyCrop(Runnable r) { this.onApplyCrop = r; }

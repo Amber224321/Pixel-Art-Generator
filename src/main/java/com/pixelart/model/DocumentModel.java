@@ -305,6 +305,31 @@ public class DocumentModel {
     }
 
     /**
+     * キャンバスサイズや他のレイヤーは変更せず、選択中のアクティブレイヤーだけ
+     * 指定矩形の外側を透過にして切り抜きます。
+     */
+    public boolean cropActiveLayerOnly(int x, int y, int w, int h) {
+        if (!hasDocument()) return false;
+        ImageLayer active = getActiveLayer();
+        if (active == null || active.isLocked()) return false;
+
+        int cx = Math.max(0, Math.min(width - 1, x));
+        int cy = Math.max(0, Math.min(height - 1, y));
+        int cw = Math.max(1, Math.min(width - cx, w));
+        int ch = Math.max(1, Math.min(height - cy, h));
+
+        BufferedImage cropped = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = cropped.createGraphics();
+        g.drawImage(active.getImage(), cx, cy, cx + cw, cy + ch, cx, cy, cx + cw, cy + ch, null);
+        g.dispose();
+
+        active.setImage(cropped);
+        this.selectionMask = null;
+        commitHistory(String.format("選択レイヤーのみ切り抜き (%d×%d)", cw, ch));
+        return true;
+    }
+
+    /**
      * 全レイヤーを指定サイズにリサイズします。
      */
     public void resizeImage(int newW, int newH, Object interpolationHint) {
