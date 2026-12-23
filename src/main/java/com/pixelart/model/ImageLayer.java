@@ -61,7 +61,11 @@ public class ImageLayer {
     private DelayMode delayMode = DelayMode.DEFAULT;
     private int delayMultiplier = 2; // 1 ～ 20
     private int delayFixedMs = 500;  // 20 ～ 10000
+    private boolean pixelateEnabled = true;
+    private PixelConfig pixelConfig = new PixelConfig();
     private transient Image cachedThumbnail;
+    private transient BufferedImage cachedPixelated;
+    private transient boolean pixelDirty = true;
 
     public ImageLayer(String name, BufferedImage image) {
         this.name = name;
@@ -78,6 +82,8 @@ public class ImageLayer {
         copy.delayMode = this.delayMode;
         copy.delayMultiplier = this.delayMultiplier;
         copy.delayFixedMs = this.delayFixedMs;
+        copy.pixelateEnabled = this.pixelateEnabled;
+        copy.pixelConfig = this.pixelConfig != null ? this.pixelConfig.copy() : new PixelConfig();
         return copy;
     }
 
@@ -107,10 +113,56 @@ public class ImageLayer {
     public void setImage(BufferedImage image) {
         this.image = ensureIntArgb(image);
         this.cachedThumbnail = null;
+        this.cachedPixelated = null;
+        this.pixelDirty = true;
     }
 
     public void invalidateThumbnail() {
         this.cachedThumbnail = null;
+        this.cachedPixelated = null;
+        this.pixelDirty = true;
+    }
+
+    public boolean isPixelateEnabled() { return pixelateEnabled; }
+    public void setPixelateEnabled(boolean pixelateEnabled) {
+        if (this.pixelateEnabled != pixelateEnabled) {
+            this.pixelateEnabled = pixelateEnabled;
+            this.pixelDirty = true;
+        }
+    }
+
+    public PixelConfig getPixelConfig() {
+        if (pixelConfig == null) pixelConfig = new PixelConfig();
+        return pixelConfig;
+    }
+
+    public void setPixelConfig(PixelConfig config) {
+        this.pixelConfig = (config != null) ? config.copy() : new PixelConfig();
+        this.cachedPixelated = null;
+        this.pixelDirty = true;
+    }
+
+    public void invalidatePixelCache() {
+        this.cachedPixelated = null;
+        this.pixelDirty = true;
+    }
+
+    public boolean isPixelDirty() { return pixelDirty || cachedPixelated == null; }
+
+    public BufferedImage getCachedPixelated() { return cachedPixelated; }
+    public void setCachedPixelated(BufferedImage img) {
+        this.cachedPixelated = img;
+        this.pixelDirty = false;
+    }
+
+    public String getPixelBadgeText() {
+        if (!pixelateEnabled) return "生画像";
+        PixelConfig c = getPixelConfig();
+        return switch (c.getResolutionMode()) {
+            case FIXED_WIDTH -> "PX W" + c.getTargetWidth();
+            case FIXED_HEIGHT -> "PX H" + c.getTargetHeight();
+            default -> "PX " + c.getBlockSize();
+        };
     }
 
     /**

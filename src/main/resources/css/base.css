@@ -123,6 +123,72 @@
     -fx-border-width: 1 0 0 0;
 }
 
+/* --- 上部リボンタブUI --- */
+.ribbon-bar {
+    -fx-background-color: -app-surface;
+}
+
+.ribbon-tab-bar {
+    -fx-background-color: -app-bg;
+    -fx-border-color: -app-border;
+    -fx-border-width: 0 0 1 0;
+}
+
+.ribbon-tab-btn {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 2 1 0 1;
+    -fx-background-radius: 6 6 0 0;
+    -fx-border-radius: 6 6 0 0;
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 5 11;
+    -fx-cursor: hand;
+}
+
+.ribbon-tab-btn .icon-path {
+    -fx-stroke: -app-text-muted;
+}
+
+.ribbon-tab-btn:hover {
+    -fx-background-color: -app-control-hover;
+    -fx-text-fill: -app-text;
+}
+
+.ribbon-tab-btn:hover .icon-path {
+    -fx-stroke: -app-text;
+}
+
+.ribbon-tab-btn:selected,
+.ribbon-tab-btn:selected:hover {
+    -fx-background-color: -app-surface;
+    -fx-border-color: -app-accent -app-border transparent -app-border;
+    -fx-text-fill: -app-accent;
+}
+
+.ribbon-tab-btn:selected .icon-path,
+.ribbon-tab-btn:selected:hover .icon-path {
+    -fx-stroke: -app-accent;
+}
+
+.ribbon-content-bar {
+    -fx-min-height: 44;
+    -fx-pref-height: 44;
+}
+
+.ribbon-theme-scroll,
+.ribbon-theme-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+
+.ribbon-theme-scroll .scroll-bar:horizontal {
+    -fx-pref-height: 5;
+    -fx-background-color: transparent;
+}
+
 /* --- トップツールバー --- */
 .top-toolbar {
     -fx-background-color: -app-surface;

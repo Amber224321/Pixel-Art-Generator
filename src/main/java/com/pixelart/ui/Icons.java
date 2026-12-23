@@ -120,6 +120,36 @@ public final class Icons {
     public static final String PIN =
         "M15 4.5l4.5 4.5-2.5 2.5 1 3.5-4.5-4.5-5 5-1.5-1.5 5-5-4.5-4.5 3.5 1L15 4.5z";
 
+    public static final String FILE =
+        "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm0 0v6h6";
+
+    public static final String SLIDERS =
+        "M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M10 16v4";
+
+    public static final String EYE =
+        "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
+
+    public static final String PALETTE =
+        "M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1-2-2 2 2 0 0 1 2-2h5a4 4 0 0 0 4-4c0-3-4-5-9-5z";
+
+    public static final String HELP =
+        "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 14h.01M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5";
+
+    public static final String CHECK =
+        "M5 13l4 4L19 7";
+
+    public static final String INVERT =
+        "M12 3a9 9 0 1 0 0 18V3z";
+
+    public static final String SPRITE =
+        "M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 0h7v7h-7v-7z";
+
+    public static final String KEYBOARD =
+        "M3 6h18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm3 4h2m3 0h2m3 0h2M7 14h10";
+
+    public static final String INFO =
+        "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 8v6m0-9h.01";
+
     public static Node create(String svgContent, double size) {
         SVGPath path = new SVGPath();
         path.setContent(svgContent);

@@ -21,6 +21,7 @@ public class LayerPanelView extends VBox {
 
     private final DocumentModel documentModel;
     private Runnable onLayersChanged;
+    private Runnable onActiveLayerChanged;
     private Runnable onAddImageLayerRequest;
     private Runnable onOpenGifExportRequest;
     private Consumer<ImageLayer> onExportSingleLayerRequest;
@@ -29,6 +30,7 @@ public class LayerPanelView extends VBox {
     private final ListView<ImageLayer> layerListView;
     private final ComboBox<ImageLayer.BlendMode> blendCombo;
     private final NumericSliderControl opacityCtrl;
+    private final CheckBox pixelateLayerCheck;
     private final CheckBox lockCheck;
     private final CheckBox soloCheck;
 
@@ -73,6 +75,19 @@ public class LayerPanelView extends VBox {
             }
         });
 
+        pixelateLayerCheck = new CheckBox("このレイヤーをピクセル化する");
+        pixelateLayerCheck.setTooltip(new Tooltip("OFFにするとこのレイヤーはドット絵化されず元の高解像度のまま表示されます"));
+        pixelateLayerCheck.setOnAction(e -> {
+            if (syncing) return;
+            ImageLayer active = documentModel.getActiveLayer();
+            if (active != null) {
+                active.setPixelateEnabled(pixelateLayerCheck.isSelected());
+                refresh();
+                if (onActiveLayerChanged != null) onActiveLayerChanged.run();
+                notifyChanged();
+            }
+        });
+
         lockCheck = new CheckBox("このレイヤーの描画をロック");
         lockCheck.setOnAction(e -> {
             if (syncing) return;
@@ -91,7 +106,7 @@ public class LayerPanelView extends VBox {
             notifyChanged();
         });
 
-        propsCard.getChildren().addAll(propsTitle, blendRow, opacityCtrl, lockCheck, soloCheck);
+        propsCard.getChildren().addAll(propsTitle, blendRow, opacityCtrl, pixelateLayerCheck, lockCheck, soloCheck);
 
         // --- レイヤー一覧 ---
         layerListView = new ListView<>();
@@ -141,7 +156,7 @@ public class LayerPanelView extends VBox {
                 HBox.setHgrow(info, Priority.ALWAYS);
                 Label nameLbl = new Label(item.getName() + (item.isLocked() ? " [ロック]" : ""));
                 nameLbl.getStyleClass().add("layer-card-title");
-                Label metaLbl = new Label(item.getBlendMode().getDisplayName() + " ・ " + Math.round(item.getOpacity() * 100) + "%");
+                Label metaLbl = new Label(item.getPixelBadgeText() + " ・ " + item.getBlendMode().getDisplayName() + " ・ " + Math.round(item.getOpacity() * 100) + "%");
                 metaLbl.getStyleClass().add("hint-label");
                 info.getChildren().addAll(nameLbl, metaLbl);
 
@@ -238,6 +253,7 @@ public class LayerPanelView extends VBox {
             if (idx >= 0) {
                 documentModel.setActiveLayerIndex(idx);
                 syncActiveLayerControls();
+                if (onActiveLayerChanged != null) onActiveLayerChanged.run();
                 if (documentModel.isSoloActiveLayer()) {
                     notifyChanged();
                 }
@@ -345,12 +361,14 @@ public class LayerPanelView extends VBox {
         boolean disabled = (active == null);
         blendCombo.setDisable(disabled);
         opacityCtrl.setDisable(disabled);
+        pixelateLayerCheck.setDisable(disabled);
         lockCheck.setDisable(disabled);
         soloCheck.setSelected(documentModel.isSoloActiveLayer());
         if (active != null) {
             blendCombo.setValue(active.getBlendMode());
             int pct = (int) Math.round(active.getOpacity() * 100);
             opacityCtrl.setValue(pct);
+            pixelateLayerCheck.setSelected(active.isPixelateEnabled());
             lockCheck.setSelected(active.isLocked());
         }
     }
@@ -446,6 +464,7 @@ public class LayerPanelView extends VBox {
     }
 
     public void setOnLayersChanged(Runnable r) { this.onLayersChanged = r; }
+    public void setOnActiveLayerChanged(Runnable r) { this.onActiveLayerChanged = r; }
     public void setOnAddImageLayerRequest(Runnable r) { this.onAddImageLayerRequest = r; }
     public void setOnOpenGifExportRequest(Runnable r) { this.onOpenGifExportRequest = r; }
     public void setOnExportSingleLayerRequest(Consumer<ImageLayer> c) { this.onExportSingleLayerRequest = c; }

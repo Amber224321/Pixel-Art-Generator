@@ -1,6 +1,7 @@
 package com.pixelart.ui;
 
 import com.pixelart.model.ColorPalette;
+import com.pixelart.model.ImageLayer;
 import com.pixelart.model.PaletteParser;
 import com.pixelart.model.PixelConfig;
 import com.pixelart.model.PresetStore;
@@ -23,10 +24,18 @@ public class ControlPanelView extends BorderPane {
 
     private final PixelConfig config;
     private final PresetStore presetStore;
+    private ImageLayer targetLayer;
     private Runnable onConfigChangedListener;
+    private Consumer<Boolean> onLayerPixelateToggled;
+    private Runnable onApplyToAllLayers;
     private Consumer<Color> onSwatchPickColor;
     private Consumer<String> onStatusMessage;
     private boolean isUpdating = false;
+
+    // 対象レイヤー表示バー
+    private Label targetLayerLabel;
+    private ToggleButton layerPixelToggle;
+    private VBox cardsContainer;
 
     // マイプリセット
     private ComboBox<String> userPresetCombo;
@@ -105,14 +114,55 @@ public class ControlPanelView extends BorderPane {
         resetAllBtn.setOnAction(e -> resetAllSettings());
 
         header.getChildren().addAll(Icons.create(Icons.SPARKLES, 15), titleLabel, spacer, resetAllBtn);
-        setTop(header);
+
+        // 対象レイヤー個別設定バー
+        targetLayerLabel = new Label("対象: レイヤーなし");
+        targetLayerLabel.getStyleClass().add("field-label");
+        targetLayerLabel.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(targetLayerLabel, Priority.ALWAYS);
+
+        layerPixelToggle = new ToggleButton("Pixel化: ON");
+        layerPixelToggle.setGraphic(Icons.create(Icons.SPARKLES, 12));
+        layerPixelToggle.setSelected(true);
+        layerPixelToggle.getStyleClass().add("toolbar-toggle");
+        layerPixelToggle.setMinWidth(Region.USE_PREF_SIZE);
+        layerPixelToggle.setStyle("-fx-padding: 3 8; -fx-font-size: 11.5px;");
+        layerPixelToggle.setOnAction(e -> {
+            if (isUpdating) return;
+            boolean on = layerPixelToggle.isSelected();
+            layerPixelToggle.setText(on ? "Pixel化: ON" : "Pixel化: OFF");
+            if (targetLayer != null) {
+                targetLayer.setPixelateEnabled(on);
+                updateCardsEnabledState();
+            }
+            if (onLayerPixelateToggled != null) onLayerPixelateToggled.accept(on);
+        });
+
+        Button copyAllBtn = new Button("全レイヤーへ適用");
+        copyAllBtn.setGraphic(Icons.create(Icons.LAYERS, 12));
+        copyAllBtn.getStyleClass().add("ghost-button");
+        copyAllBtn.setMinWidth(Region.USE_PREF_SIZE);
+        copyAllBtn.setTooltip(new Tooltip("このレイヤーのピクセル化設定を全レイヤーにコピーします"));
+        copyAllBtn.setOnAction(e -> {
+            if (onApplyToAllLayers != null) onApplyToAllLayers.run();
+        });
+
+        HBox layerBar = new HBox(6, targetLayerLabel, layerPixelToggle);
+        layerBar.setAlignment(Pos.CENTER_LEFT);
+        layerBar.setPadding(new Insets(6, 12, 4, 12));
+        HBox layerBarSub = new HBox(6, copyAllBtn);
+        layerBarSub.setAlignment(Pos.CENTER_RIGHT);
+        layerBarSub.setPadding(new Insets(0, 12, 6, 12));
+        VBox topBox = new VBox(0, header, layerBar, layerBarSub);
+        topBox.getStyleClass().add("inspector-header");
+        setTop(topBox);
 
         // スクロール可能なカードコンテナ
-        VBox content = new VBox(11);
-        content.setPadding(new Insets(11, 13, 16, 13));
-        content.getStyleClass().add("inspector-content");
+        cardsContainer = new VBox(11);
+        cardsContainer.setPadding(new Insets(11, 13, 16, 13));
+        cardsContainer.getStyleClass().add("inspector-content");
 
-        content.getChildren().addAll(
+        cardsContainer.getChildren().addAll(
             buildUserPresetCard(),
             buildResolutionCard(),
             buildPaletteCard(),
@@ -121,7 +171,7 @@ public class ControlPanelView extends BorderPane {
             buildImageAdjustCard()
         );
 
-        ScrollPane scrollPane = new ScrollPane(content);
+        ScrollPane scrollPane = new ScrollPane(cardsContainer);
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("inspector-scroll");
@@ -862,6 +912,7 @@ public class ControlPanelView extends BorderPane {
         applyBtn.getStyleClass().add("primary-button");
         applyBtn.setMaxWidth(Double.MAX_VALUE);
         applyBtn.setOnAction(e -> {
+            syncConfigToTargetLayer();
             if (onConfigChangedListener != null) {
                 onConfigChangedListener.run();
             }
@@ -1013,9 +1064,42 @@ public class ControlPanelView extends BorderPane {
     }
 
     private void triggerUpdate() {
+        syncConfigToTargetLayer();
         if (autoApplyCheck.isSelected() && onConfigChangedListener != null) {
             onConfigChangedListener.run();
         }
+    }
+
+    private void syncConfigToTargetLayer() {
+        if (targetLayer != null) {
+            targetLayer.setPixelConfig(config);
+        }
+    }
+
+    public void setTargetLayer(ImageLayer layer) {
+        this.targetLayer = layer;
+        isUpdating = true;
+        if (layer == null) {
+            targetLayerLabel.setText("対象: レイヤーなし");
+            layerPixelToggle.setDisable(true);
+            layerPixelToggle.setSelected(true);
+            layerPixelToggle.setText("Pixel化: ON");
+        } else {
+            targetLayerLabel.setText("対象: " + layer.getName());
+            layerPixelToggle.setDisable(false);
+            layerPixelToggle.setSelected(layer.isPixelateEnabled());
+            layerPixelToggle.setText(layer.isPixelateEnabled() ? "Pixel化: ON" : "Pixel化: OFF");
+            config.copyFrom(layer.getPixelConfig());
+        }
+        isUpdating = false;
+        syncUIFromConfig();
+        updateCardsEnabledState();
+    }
+
+    private void updateCardsEnabledState() {
+        boolean enabled = (targetLayer == null || targetLayer.isPixelateEnabled());
+        cardsContainer.setDisable(!enabled);
+        cardsContainer.setOpacity(enabled ? 1.0 : 0.48);
     }
 
     private void notifyStatus(String msg) {
@@ -1026,6 +1110,8 @@ public class ControlPanelView extends BorderPane {
     public void setAutoApplySelected(boolean selected) { autoApplyCheck.setSelected(selected); }
 
     public void setOnConfigChangedListener(Runnable listener) { this.onConfigChangedListener = listener; }
+    public void setOnLayerPixelateToggled(Consumer<Boolean> listener) { this.onLayerPixelateToggled = listener; }
+    public void setOnApplyToAllLayers(Runnable listener) { this.onApplyToAllLayers = listener; }
     public void setOnSwatchPickColor(Consumer<Color> listener) { this.onSwatchPickColor = listener; }
     public void setOnStatusMessage(Consumer<String> listener) { this.onStatusMessage = listener; }
 }

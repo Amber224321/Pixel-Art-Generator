@@ -77,6 +77,7 @@ public class CanvasView extends StackPane {
     private int bucketTolerance = 0;
     private boolean bucketContiguous = true;
     private double cropAspectRatio = 0.0; // 0 = 自由
+    private boolean cropSnapToPixel = true;
     private String shapeType = "RECT";    // LINE, RECT, OVAL
     private boolean shapeFilled = false;
     private TextStamp pendingStamp = null;
@@ -490,7 +491,10 @@ public class CanvasView extends StackPane {
         g.setLineWidth(2.0);
         g.strokeRect(rx, ry, rw, rh);
 
-        drawCornerBadge(g, rx + 6, Math.max(drawY + 6, ry - 26), rect[2] + " × " + rect[3] + " px");
+        String cropBadge = cropSnapToPixel
+            ? String.format("ドット吸着 %d × %d px", rect[2], rect[3])
+            : String.format("自由・非Pixel %d × %d px", rect[2], rect[3]);
+        drawCornerBadge(g, rx + 6, Math.max(drawY + 6, ry - 26), cropBadge);
     }
 
     private void drawDocRectOverlay(GraphicsContext g, double drawX, double drawY, double drawW, double drawH,
@@ -702,6 +706,7 @@ public class CanvasView extends StackPane {
     public void setBucketTolerance(int tol) { this.bucketTolerance = Math.max(0, Math.min(100, tol)); }
     public void setBucketContiguous(boolean contiguous) { this.bucketContiguous = contiguous; }
     public void setCropAspectRatio(double ratio) { this.cropAspectRatio = Math.max(0.0, ratio); }
+    public void setCropSnapToPixel(boolean snap) { this.cropSnapToPixel = snap; redraw(); }
     public void setShapeType(String type) { this.shapeType = type; }
     public void setShapeFilled(boolean filled) { this.shapeFilled = filled; }
 
@@ -1040,17 +1045,48 @@ public class CanvasView extends StackPane {
     }
 
     private void updatePendingCrop() {
-        int dx = dragCurrDocX - dragOriginDocX;
-        int dy = dragCurrDocY - dragOriginDocY;
+        int docW = Math.max(1, documentModel.getWidth());
+        int docH = Math.max(1, documentModel.getHeight());
+        double stepX = 1.0, stepY = 1.0;
+        if (cropSnapToPixel) {
+            com.pixelart.model.ImageLayer active = documentModel.getActiveLayer();
+            if (active != null && active.isPixelateEnabled()) {
+                com.pixelart.model.PixelConfig pc = active.getPixelConfig();
+                switch (pc.getResolutionMode()) {
+                    case BLOCK_SIZE -> { stepX = Math.max(1, pc.getBlockSize()); stepY = stepX; }
+                    case FIXED_WIDTH -> {
+                        int gw = Math.max(1, pc.getTargetWidth());
+                        stepX = docW / (double) gw;
+                        stepY = stepX;
+                    }
+                    case FIXED_HEIGHT -> {
+                        int gh = Math.max(1, pc.getTargetHeight());
+                        stepY = docH / (double) gh;
+                        stepX = stepY;
+                    }
+                }
+            }
+        }
+
+        int ox = cropSnapToPixel ? (int) Math.round(Math.floor(dragOriginDocX / stepX) * stepX) : dragOriginDocX;
+        int oy = cropSnapToPixel ? (int) Math.round(Math.floor(dragOriginDocY / stepY) * stepY) : dragOriginDocY;
+        int cx = cropSnapToPixel ? (int) Math.round(Math.ceil(dragCurrDocX / stepX) * stepX) : dragCurrDocX;
+        int cy = cropSnapToPixel ? (int) Math.round(Math.ceil(dragCurrDocY / stepY) * stepY) : dragCurrDocY;
+
+        int dx = cx - ox;
+        int dy = cy - oy;
         if (cropAspectRatio > 0.001) {
             int absW = Math.abs(dx);
             int absH = Math.max(1, (int) Math.round(absW / cropAspectRatio));
+            if (cropSnapToPixel) {
+                absH = Math.max((int) Math.round(stepY), (int) Math.round(Math.round(absH / stepY) * stepY));
+            }
             dy = dy >= 0 ? absH : -absH;
         }
-        int x = Math.max(0, Math.min(dragOriginDocX, dragOriginDocX + dx));
-        int y = Math.max(0, Math.min(dragOriginDocY, dragOriginDocY + dy));
-        int x2 = Math.min(documentModel.getWidth(), Math.max(dragOriginDocX, dragOriginDocX + dx));
-        int y2 = Math.min(documentModel.getHeight(), Math.max(dragOriginDocY, dragOriginDocY + dy));
+        int x = Math.max(0, Math.min(ox, ox + dx));
+        int y = Math.max(0, Math.min(oy, oy + dy));
+        int x2 = Math.min(docW, Math.max(ox, ox + dx));
+        int y2 = Math.min(docH, Math.max(oy, oy + dy));
         pendingCropRect = new int[]{x, y, Math.max(1, x2 - x), Math.max(1, y2 - y)};
     }
 

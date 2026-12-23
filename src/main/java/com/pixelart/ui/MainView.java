@@ -59,10 +59,7 @@ public class MainView extends BorderPane {
     private File lastDirectory;
     private final Preferences prefs;
 
-    private MenuBarView menuBarView;
-    private TopToolbarView topToolbarView;
-    private ToolOptionsBar toolOptionsBar;
-    private RetouchToolbarView retouchToolbarView;
+    private RibbonBarView ribbonBarView;
     private CanvasView canvasView;
     private InspectorView inspectorView;
     private StatusBarView statusBarView;
@@ -107,96 +104,62 @@ public class MainView extends BorderPane {
     }
 
     private void initUI() {
-        // --- 1. 上部（メニューバー + クイックツールバー）---
-        menuBarView = new MenuBarView(primaryStage);
-        topToolbarView = new TopToolbarView();
+        // --- 1. 上部 統合リボンタブUI（左端「移動」常時固定・左ツールバー廃止） ---
+        ribbonBarView = new RibbonBarView();
+        ribbonBarView.setOnOpenFile(this::openFileChooser);
+        ribbonBarView.setOnExportPngScaled(this::exportPng);
+        ribbonBarView.setOnExportFormat(this::exportOtherFormat);
+        ribbonBarView.setOnOpenProject(this::openProjectFile);
+        ribbonBarView.setOnSaveProject(this::saveProjectFile);
+        ribbonBarView.setOnOpenBatch(this::openBatchDialog);
+        ribbonBarView.setOnOpenSpriteSheet(this::openSpriteSheetDialog);
+        ribbonBarView.setOnOpenGifExport(this::openGifExportDialog);
 
-        menuBarView.setFileActionListener(new MenuBarView.FileActionListener() {
-            @Override public void onOpenFileRequest() { openFileChooser(); }
-            @Override public void onOpenProject() { openProjectFile(); }
-            @Override public void onSaveProject() { saveProjectFile(); }
-            @Override public void onExportOriginalSize() { exportPng(1); }
-            @Override public void onExportScaledSize(int scaleFactor) { exportPng(scaleFactor); }
-            @Override public void onExportFormat(String format) { exportOtherFormat(format); }
-            @Override public void onOpenBatchConvert() { openBatchDialog(); }
-            @Override public void onOpenSpriteSheet() { openSpriteSheetDialog(); }
-            @Override public void onOpenGifExport() { openGifExportDialog(); }
-        });
+        ribbonBarView.setOnUndo(this::performUndo);
+        ribbonBarView.setOnRedo(this::performRedo);
+        ribbonBarView.setOnPasteClipboard(this::pasteImageFromClipboard);
+        ribbonBarView.setOnCopyClipboard(this::copyImageToClipboard);
+        ribbonBarView.setOnColorChanged(this::setDrawColor);
+        ribbonBarView.setOnLayerPixelateToggled(this::setActiveLayerPixelateEnabled);
 
-        menuBarView.setEditActionListener(new MenuBarView.EditActionListener() {
-            @Override public void onUndo() { performUndo(); }
-            @Override public void onRedo() { performRedo(); }
-            @Override public void onPasteFromClipboard() { pasteImageFromClipboard(); }
-            @Override public void onCopyToClipboard() { copyImageToClipboard(); }
-            @Override public void onDeleteSelection() { deleteSelection(); }
-            @Override public void onInvertSelection() { invertSelection(); }
-            @Override public void onClearSelection() { clearSelection(); }
-            @Override public void onOpenResizeDialog() { openResizeDialog(); }
-            @Override public void onClearRetouch() { clearPixelRetouch(); }
-        });
+        ribbonBarView.setOnToolSelected(this::setActiveTool);
+        ribbonBarView.setOnWandToleranceChanged(t -> canvasView.setWandTolerance(t));
+        ribbonBarView.setOnDeleteSelection(this::deleteSelection);
+        ribbonBarView.setOnInvertSelection(this::invertSelection);
+        ribbonBarView.setOnClearSelection(this::clearSelection);
 
-        menuBarView.setViewActionListener(new MenuBarView.ViewActionListener() {
-            @Override public void onFitToScreen() { canvasView.fitToScreen(); statusBarView.setStatus("画面全体にフィットさせました"); }
-            @Override public void onToggleAutoFit(boolean enabled) { setAutoFitEnabled(enabled); }
-            @Override public void onResetZoom() { canvasView.resetView(); statusBarView.setStatus("ズーム倍率を 100% (1:1) にリセットしました"); }
-            @Override public void onZoomIn() { canvasView.zoomIn(); }
-            @Override public void onZoomOut() { canvasView.zoomOut(); }
-            @Override public void onToggleGrid(boolean show) { setGridVisible(show); }
-            @Override public void onChangeDisplayMode(CanvasView.DisplayMode mode) { setDisplayMode(mode); }
-        });
-        menuBarView.setThemeChangeListener(this::applyTheme);
-
-        topToolbarView.setOnOpenFile(this::openFileChooser);
-        topToolbarView.setOnExportPngScaled(this::exportPng);
-        topToolbarView.setOnExportFormat(this::exportOtherFormat);
-        topToolbarView.setOnPasteClipboard(this::pasteImageFromClipboard);
-        topToolbarView.setOnCopyClipboard(this::copyImageToClipboard);
-        topToolbarView.setOnOpenBatch(this::openBatchDialog);
-        topToolbarView.setOnOpenGifExport(this::openGifExportDialog);
-        topToolbarView.setOnPixelateToggled(this::setPixelateEnabled);
-        topToolbarView.setOnDisplayModeChanged(this::setDisplayMode);
-        topToolbarView.setOnGridToggled(this::setGridVisible);
-        topToolbarView.setOnZoomIn(() -> canvasView.zoomIn());
-        topToolbarView.setOnZoomOut(() -> canvasView.zoomOut());
-        topToolbarView.setOnFitToScreen(() -> { canvasView.fitToScreen(); statusBarView.setStatus("画面全体にフィットさせました"); });
-        topToolbarView.setOnAutoFitToggled(this::setAutoFitEnabled);
-        topToolbarView.setOnResetZoom(() -> { canvasView.resetView(); statusBarView.setStatus("ズーム倍率を 100% (1:1) にリセットしました"); });
-        topToolbarView.setOnThemeChanged(this::applyTheme);
-
-        setTop(new VBox(menuBarView, topToolbarView));
-
-        // --- 2. 左ツールバー ---
-        retouchToolbarView = new RetouchToolbarView();
-        retouchToolbarView.setOnToolChanged(this::setActiveTool);
-        retouchToolbarView.setOnColorChanged(this::setDrawColor);
-        retouchToolbarView.setOnUndo(this::performUndo);
-        retouchToolbarView.setOnRedo(this::performRedo);
-        setLeft(retouchToolbarView);
-
-        // --- 3. 中央エリア（コンテキストツールオプションバー + キャンバス）---
-        toolOptionsBar = new ToolOptionsBar();
-        toolOptionsBar.setOnApplyCrop(this::applyPendingCrop);
-        toolOptionsBar.setOnCancelCrop(() -> {
+        ribbonBarView.setOnCropAspectChanged(r -> canvasView.setCropAspectRatio(r));
+        ribbonBarView.setOnCropSnapChanged(snap -> canvasView.setCropSnapToPixel(snap));
+        ribbonBarView.setOnApplyCrop(this::applyPendingCrop);
+        ribbonBarView.setOnCancelCrop(() -> {
             canvasView.clearPendingCropRect();
-            statusBarView.setStatus("クロップをキャンセルしました");
+            statusBarView.setStatus("切り抜きをキャンセルしました");
         });
-        toolOptionsBar.setOnCropAspectChanged(r -> canvasView.setCropAspectRatio(r));
-        toolOptionsBar.setOnDeleteSelection(this::deleteSelection);
-        toolOptionsBar.setOnInvertSelection(this::invertSelection);
-        toolOptionsBar.setOnClearSelection(this::clearSelection);
-        toolOptionsBar.setOnWandToleranceChanged(t -> canvasView.setWandTolerance(t));
 
+        ribbonBarView.setOnDisplayModeChanged(this::setDisplayMode);
+        ribbonBarView.setOnGridToggled(this::setGridVisible);
+        ribbonBarView.setOnZoomIn(() -> canvasView.zoomIn());
+        ribbonBarView.setOnZoomOut(() -> canvasView.zoomOut());
+        ribbonBarView.setOnFitToScreen(() -> { canvasView.fitToScreen(); statusBarView.setStatus("画面全体にフィットさせました"); });
+        ribbonBarView.setOnAutoFitToggled(this::setAutoFitEnabled);
+        ribbonBarView.setOnResetZoom(() -> { canvasView.resetView(); statusBarView.setStatus("ズーム倍率を 100% (1:1) にリセットしました"); });
+        ribbonBarView.setOnThemeChanged(this::applyTheme);
+        ribbonBarView.setOnShowShortcuts(this::showShortcutsDialog);
+        ribbonBarView.setOnShowAbout(this::showAboutDialog);
+
+        setTop(ribbonBarView);
+
+        // --- 2. 中央キャンバス（左バー・直上オプションバー廃止で広々表示） ---
         canvasView = new CanvasView(layerManager, documentModel);
         canvasView.setBrushSettings(penBrushSettings, eraserBrushSettings);
-        canvasView.setDrawColor(retouchToolbarView.getDrawColor());
+        canvasView.setDrawColor(ribbonBarView.getDrawColor());
         canvasView.setOnOpenFileRequest(this::openFileChooser);
         canvasView.setZoomChangeListener(scale -> {
             statusBarView.setZoom(scale);
-            topToolbarView.setZoomScale(scale);
+            ribbonBarView.setZoomScale(scale);
         });
         canvasView.setAutoFitChangeListener(enabled -> {
-            topToolbarView.setAutoFitSelected(enabled);
-            menuBarView.setAutoFitSelected(enabled);
+            ribbonBarView.setAutoFitSelected(enabled);
             prefs.putBoolean(PREF_KEY_AUTO_FIT, enabled);
             if (!enabled) {
                 statusBarView.setStatus("手動で拡大/移動したため、自動フィットを OFF にしました");
@@ -225,12 +188,9 @@ public class MainView extends BorderPane {
         canvasView.setOnTextPlacementRequested((x, y) -> openTextStampDialog(null));
         canvasView.setOnStampPlaced(this::placeTextStamp);
 
-        BorderPane centerContainer = new BorderPane();
-        centerContainer.setTop(toolOptionsBar);
-        centerContainer.setCenter(canvasView);
-        setCenter(centerContainer);
+        setCenter(canvasView);
 
-        // --- 4. 右 5タブ統合インスペクター ---
+        // --- 3. 右 5タブ統合インスペクター ---
         inspectorView = new InspectorView(documentModel, editConfig, pixelConfig, penBrushSettings, eraserBrushSettings);
 
         inspectorView.getImageEditPanel().setOnEditChanged(() -> {
@@ -239,7 +199,20 @@ public class MainView extends BorderPane {
         });
         inspectorView.getImageEditPanel().setOnResizeDialogRequest(this::openResizeDialog);
 
-        inspectorView.getPixelControlPanel().setOnConfigChangedListener(this::scheduleRender);
+        inspectorView.getPixelControlPanel().setOnConfigChangedListener(() -> {
+            inspectorView.getLayerPanel().refresh();
+            scheduleRender();
+        });
+        inspectorView.getPixelControlPanel().setOnLayerPixelateToggled(this::setActiveLayerPixelateEnabled);
+        inspectorView.getPixelControlPanel().setOnApplyToAllLayers(() -> {
+            ImageLayer active = documentModel.getActiveLayer();
+            if (active == null) return;
+            documentModel.copyPixelConfigToAllLayers(active.getPixelConfig(), active.isPixelateEnabled());
+            inspectorView.getLayerPanel().refresh();
+            dirtyComposite = true;
+            scheduleRender();
+            statusBarView.setStatus("現在のレイヤーのピクセル化設定を全レイヤーに適用しました");
+        });
         inspectorView.getPixelControlPanel().setOnSwatchPickColor(this::setDrawColor);
         inspectorView.getPixelControlPanel().setOnStatusMessage(msg -> statusBarView.setStatus(msg));
 
@@ -254,15 +227,17 @@ public class MainView extends BorderPane {
         inspectorView.getPenPanel().setOnCreateTextStampRequest(() -> openTextStampDialog(null));
         inspectorView.getPenPanel().setOnSelectTextStamp(this::beginStampPlacement);
         inspectorView.getPenPanel().setOnEditTextStamp(this::openTextStampDialog);
-        inspectorView.getPenPanel().setDrawColor(retouchToolbarView.getDrawColor());
+        inspectorView.getPenPanel().setDrawColor(ribbonBarView.getDrawColor());
         inspectorView.getPenPanel().syncSelectedTool(activeTool);
 
         inspectorView.getLayerPanel().setOnLayersChanged(() -> {
             dirtyComposite = true;
             dirtyEdit = true;
+            syncActiveLayerUI();
             syncHistoryAndUndoUI();
             scheduleRender();
         });
+        inspectorView.getLayerPanel().setOnActiveLayerChanged(this::syncActiveLayerUI);
         inspectorView.getLayerPanel().setOnAddImageLayerRequest(this::addOverlayImageLayer);
         inspectorView.getLayerPanel().setOnOpenGifExportRequest(this::openGifExportDialog);
         inspectorView.getLayerPanel().setOnExportSingleLayerRequest(this::exportSingleLayer);
@@ -272,6 +247,7 @@ public class MainView extends BorderPane {
                 dirtyComposite = true;
                 dirtyEdit = true;
                 inspectorView.getLayerPanel().refresh();
+                syncActiveLayerUI();
                 syncHistoryAndUndoUI();
                 runRenderPipeline(false);
                 statusBarView.setStatus("履歴ステップ #" + (idx + 1) + " へ移動しました");
@@ -280,14 +256,47 @@ public class MainView extends BorderPane {
 
         setRight(inspectorView);
 
-        // --- 5. 下部ステータスバー ---
+        // --- 4. 下部ステータスバー ---
         statusBarView = new StatusBarView();
         setBottom(statusBarView);
     }
 
+    private void syncActiveLayerUI() {
+        ImageLayer active = documentModel.getActiveLayer();
+        boolean pixOn = (active == null) ? editConfig.isPixelateEnabled() : active.isPixelateEnabled();
+        if (ribbonBarView != null) ribbonBarView.setLayerPixelateSelected(pixOn);
+        if (canvasView != null) canvasView.setPixelateMode(pixOn);
+        if (inspectorView != null) {
+            inspectorView.getPixelControlPanel().setTargetLayer(active);
+        }
+    }
+
+    private void setActiveLayerPixelateEnabled(boolean enabled) {
+        ImageLayer active = documentModel.getActiveLayer();
+        if (active != null) {
+            active.setPixelateEnabled(enabled);
+            editConfig.setPixelateEnabled(enabled);
+        } else {
+            editConfig.setPixelateEnabled(enabled);
+        }
+        syncActiveLayerUI();
+        if (inspectorView != null) inspectorView.getLayerPanel().refresh();
+        dirtyComposite = true;
+        dirtyEdit = true;
+        runRenderPipeline(false);
+        statusBarView.setStatus(enabled
+            ? "選択レイヤーのピクセル化を ON にしました"
+            : "選択レイヤーのピクセル化を OFF（生画像）にしました");
+    }
+
     private void setActiveTool(RetouchToolbarView.ToolMode mode) {
         activeTool = mode;
-        retouchToolbarView.syncSelectedTool(mode);
+        ribbonBarView.syncSelectedTool(mode);
+        if (mode == RetouchToolbarView.ToolMode.SELECT_RECT || mode == RetouchToolbarView.ToolMode.MAGIC_WAND) {
+            ribbonBarView.switchTab(RibbonBarView.RibbonTab.SELECT);
+        } else if (mode == RetouchToolbarView.ToolMode.CROP) {
+            ribbonBarView.switchTab(RibbonBarView.RibbonTab.CROP);
+        }
         if (inspectorView != null) {
             if (mode != RetouchToolbarView.ToolMode.TEXT) {
                 inspectorView.getPenPanel().setSelectedStamp(null);
@@ -295,41 +304,61 @@ public class MainView extends BorderPane {
             inspectorView.getPenPanel().syncSelectedTool(mode);
         }
         canvasView.setToolMode(mode);
-        toolOptionsBar.updateForTool(mode, editConfig.isPixelateEnabled());
         statusBarView.setStatus("ツール: " + mode.getLabel());
     }
 
     private void setDrawColor(javafx.scene.paint.Color color) {
         if (color == null) return;
-        retouchToolbarView.setDrawColor(color);
+        ribbonBarView.setDrawColor(color);
         if (inspectorView != null) {
             inspectorView.getPenPanel().setDrawColor(color);
         }
         canvasView.setDrawColor(color);
     }
 
-    private void setPixelateEnabled(boolean enabled) {
-        editConfig.setPixelateEnabled(enabled);
-        topToolbarView.setPixelateSelected(enabled);
-        canvasView.setPixelateMode(enabled);
-        toolOptionsBar.updateForTool(activeTool, enabled);
-        if (enabled) {
-            inspectorView.selectPixelTab();
-            statusBarView.setStatus("ドット絵変換モード (Pixel化: ON)");
-        } else {
-            inspectorView.selectEditTab();
-            statusBarView.setStatus("通常画像編集モード (Pixel化: OFF)");
-        }
-        runRenderPipeline(true);
-    }
-
     private void initKeyboardShortcuts() {
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-            if (event.isControlDown() || event.isAltDown() || event.isMetaDown()) return;
             Node focusOwner = getScene() != null ? getScene().getFocusOwner() : null;
-            if (focusOwner instanceof TextInputControl) return;
-
             KeyCode code = event.getCode();
+
+            // 修飾キー付きグローバルショートカット
+            if (event.isControlDown() && !event.isAltDown()) {
+                if (event.isShiftDown()) {
+                    switch (code) {
+                        case P -> { saveProjectFile(); event.consume(); return; }
+                        case B -> { openBatchDialog(); event.consume(); return; }
+                        case G -> { openGifExportDialog(); event.consume(); return; }
+                        default -> {}
+                    }
+                } else {
+                    switch (code) {
+                        case O -> { openFileChooser(); event.consume(); return; }
+                        case S -> { exportPng(1); event.consume(); return; }
+                        case Z -> { if (!(focusOwner instanceof TextInputControl)) { performUndo(); event.consume(); return; } }
+                        case Y -> { if (!(focusOwner instanceof TextInputControl)) { performRedo(); event.consume(); return; } }
+                        case C -> { if (!(focusOwner instanceof TextInputControl)) { copyImageToClipboard(); event.consume(); return; } }
+                        case V -> { if (!(focusOwner instanceof TextInputControl)) { pasteImageFromClipboard(); event.consume(); return; } }
+                        case G -> { setGridVisible(!canvasView.isShowGrid()); event.consume(); return; }
+                        case DIGIT0, NUMPAD0 -> { canvasView.fitToScreen(); event.consume(); return; }
+                        case DIGIT1, NUMPAD1 -> { canvasView.resetView(); event.consume(); return; }
+                        case PLUS, EQUALS, ADD -> { canvasView.zoomIn(); event.consume(); return; }
+                        case MINUS, SUBTRACT -> { canvasView.zoomOut(); event.consume(); return; }
+                        default -> {}
+                    }
+                }
+                return;
+            }
+            if (event.isAltDown() && !event.isControlDown()) {
+                switch (code) {
+                    case DIGIT1 -> { setDisplayMode(CanvasView.DisplayMode.PIXEL); event.consume(); return; }
+                    case DIGIT2 -> { setDisplayMode(CanvasView.DisplayMode.SPLIT); event.consume(); return; }
+                    case DIGIT3 -> { setDisplayMode(CanvasView.DisplayMode.ORIGINAL); event.consume(); return; }
+                    default -> {}
+                }
+                return;
+            }
+            if (event.isMetaDown() || focusOwner instanceof TextInputControl) return;
+
             switch (code) {
                 case V -> { setActiveTool(RetouchToolbarView.ToolMode.PAN); event.consume(); }
                 case C -> { setActiveTool(RetouchToolbarView.ToolMode.CROP); event.consume(); }
@@ -387,23 +416,27 @@ public class MainView extends BorderPane {
     private void applyPendingCrop() {
         int[] r = canvasView.getPendingCropRect();
         if (r == null || r[2] < 1 || r[3] < 1) return;
-        boolean activeOnly = toolOptionsBar.isCropActiveLayerOnly();
+        boolean activeOnly = ribbonBarView.isCropActiveLayerOnly();
+        boolean disablePixelate = !ribbonBarView.isCropSnapToPixel();
         if (activeOnly) {
-            if (!documentModel.cropActiveLayerOnly(r[0], r[1], r[2], r[3])) {
+            if (!documentModel.cropActiveLayerOnly(r[0], r[1], r[2], r[3], disablePixelate)) {
                 statusBarView.setStatus("選択中のレイヤーがロックされているため切り抜きできません");
                 return;
             }
         } else {
-            documentModel.crop(r[0], r[1], r[2], r[3]);
+            documentModel.crop(r[0], r[1], r[2], r[3], disablePixelate);
         }
         canvasView.clearPendingCropRect();
         dirtyComposite = true;
         dirtyEdit = true;
         inspectorView.getLayerPanel().refresh();
+        syncActiveLayerUI();
         syncHistoryAndUndoUI();
         runRenderPipeline(!activeOnly);
         statusBarView.setStatus(String.format(
-            activeOnly ? "選択レイヤーのみ切り抜きを実行しました (%d × %d px)" : "クロップを実行しました (%d × %d px)",
+            activeOnly
+                ? (disablePixelate ? "選択レイヤーのみ自由切り抜き（非Pixel化）しました (%d × %d px)" : "選択レイヤーのみドット切り抜きしました (%d × %d px)")
+                : (disablePixelate ? "全体を自由クロップ（非Pixel化）しました (%d × %d px)" : "クロップを実行しました (%d × %d px)"),
             r[2], r[3]
         ));
     }
@@ -443,7 +476,7 @@ public class MainView extends BorderPane {
 
         TextStampDialog dialog = new TextStampDialog(
             primaryStage,
-            retouchToolbarView.getDrawColor(),
+            ribbonBarView.getDrawColor(),
             suggestedPixSize,
             suggestedNormalSize,
             editingTarget
@@ -694,8 +727,7 @@ public class MainView extends BorderPane {
     private void syncHistoryAndUndoUI() {
         boolean canUndo = layerManager.canUndo() || documentModel.canUndo();
         boolean canRedo = layerManager.canRedo() || documentModel.canRedo();
-        retouchToolbarView.updateUndoRedoState(canUndo, canRedo);
-        menuBarView.updateUndoRedoState(canUndo, canRedo);
+        ribbonBarView.updateUndoRedoState(canUndo, canRedo);
         inspectorView.getInfoPanel().updateHistory(documentModel);
     }
 
@@ -728,9 +760,11 @@ public class MainView extends BorderPane {
         }
         this.currentImageFile = null;
         documentModel.loadSingleImage(pasted, "クリップボード");
+        applyDefaultPixelConfigToAllLayers();
         dirtyComposite = true;
         dirtyEdit = true;
         inspectorView.getLayerPanel().refresh();
+        syncActiveLayerUI();
         syncHistoryAndUndoUI();
         primaryStage.setTitle("Pixel Art Studio — クリップボード画像");
         statusBarView.setStatus("クリップボードから画像を読み込みました");
@@ -780,11 +814,11 @@ public class MainView extends BorderPane {
         if (file != null) {
             try {
                 ProjectSerializer.load(file, documentModel, editConfig, pixelConfig);
+                applyDefaultPixelConfigToAllLayers();
                 lastDirectory = file.getParentFile();
-                topToolbarView.setPixelateSelected(editConfig.isPixelateEnabled());
-                canvasView.setPixelateMode(editConfig.isPixelateEnabled());
                 inspectorView.getImageEditPanel().syncFromConfig();
                 inspectorView.getLayerPanel().refresh();
+                syncActiveLayerUI();
                 dirtyComposite = true;
                 dirtyEdit = true;
                 syncHistoryAndUndoUI();
@@ -827,22 +861,19 @@ public class MainView extends BorderPane {
 
     private void setDisplayMode(CanvasView.DisplayMode mode) {
         canvasView.setDisplayMode(mode);
-        topToolbarView.setSelectedDisplayMode(mode);
-        menuBarView.setSelectedDisplayMode(mode);
+        ribbonBarView.setSelectedDisplayMode(mode);
         statusBarView.setStatus("表示モード: " + mode.getLabel());
     }
 
     private void setGridVisible(boolean visible) {
         canvasView.setShowGrid(visible);
-        topToolbarView.setGridSelected(visible);
-        menuBarView.setGridSelected(visible);
+        ribbonBarView.setGridSelected(visible);
         statusBarView.setStatus(visible ? "ピクセルグリッド表示 ON (400%以上で表示)" : "ピクセルグリッド表示 OFF");
     }
 
     private void setAutoFitEnabled(boolean enabled) {
         canvasView.setAutoFit(enabled);
-        topToolbarView.setAutoFitSelected(enabled);
-        menuBarView.setAutoFitSelected(enabled);
+        ribbonBarView.setAutoFitSelected(enabled);
         prefs.putBoolean(PREF_KEY_AUTO_FIT, enabled);
         statusBarView.setStatus(enabled ? "常時自動フィット: ON (画面サイズ・変換に自動追従)" : "常時自動フィット: OFF");
     }
@@ -850,8 +881,7 @@ public class MainView extends BorderPane {
     public void applyTheme(ThemeManager.Theme theme) {
         if (theme == null) return;
         if (getScene() != null) themeManager.applyTheme(getScene(), theme);
-        topToolbarView.setSelectedTheme(theme);
-        menuBarView.setSelectedTheme(theme);
+        ribbonBarView.setSelectedTheme(theme);
         prefs.put(PREF_KEY_THEME, theme.name());
         if (statusBarView != null) statusBarView.setStatus("テーマを変更しました: " + theme.getDisplayName());
     }
@@ -862,8 +892,38 @@ public class MainView extends BorderPane {
     }
 
     public void syncThemeSelectors(ThemeManager.Theme theme) {
-        topToolbarView.setSelectedTheme(theme);
-        menuBarView.setSelectedTheme(theme);
+        ribbonBarView.setSelectedTheme(theme);
+    }
+
+    private void showShortcutsDialog() {
+        Alert dlg = new Alert(Alert.AlertType.INFORMATION);
+        dlg.initOwner(primaryStage);
+        dlg.setTitle("キーボードショートカット");
+        dlg.setHeaderText("よく使うショートカット一覧");
+        dlg.setContentText(
+            "V : 移動 / パン\n" +
+            "C : 切り抜き (クロップ)   Enter : 確定\n" +
+            "M : 矩形選択   W : 自動選択   Del : 透過削除   Esc : 解除\n" +
+            "B : ペン   E : 消しゴム   F : 塗りつぶし   I : スポイト\n" +
+            "U : 図形   T : 文字スタンプ   [ / ] : ブラシ太さ変更\n\n" +
+            "Ctrl+O : 画像を開く   Ctrl+S : PNG保存\n" +
+            "Ctrl+Z / Ctrl+Y : 元に戻す / やり直す\n" +
+            "Ctrl+C / Ctrl+V : コピー / 貼付\n" +
+            "Ctrl+G : グリッド   Ctrl+0 : フィット   Ctrl+1 : 100%\n" +
+            "Alt+1 / 2 / 3 : 結果 / 比較 / 元画像"
+        );
+        if (getScene() != null) dlg.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
+        dlg.showAndWait();
+    }
+
+    private void showAboutDialog() {
+        Alert dlg = new Alert(Alert.AlertType.INFORMATION);
+        dlg.initOwner(primaryStage);
+        dlg.setTitle("バージョン情報");
+        dlg.setHeaderText("Pixel Art Generator");
+        dlg.setContentText("Java / JavaFX 製 ドット絵変換・レイヤー編集・GIF作成スタジオ\nレイヤー別ピクセル化・18種図形・テキストスタンプ対応");
+        if (getScene() != null) dlg.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
+        dlg.showAndWait();
     }
 
     private void initDragAndDrop() {
@@ -884,10 +944,10 @@ public class MainView extends BorderPane {
                 if (f.getName().toLowerCase().endsWith(".pag")) {
                     try {
                         ProjectSerializer.load(f, documentModel, editConfig, pixelConfig);
-                        topToolbarView.setPixelateSelected(editConfig.isPixelateEnabled());
-                        canvasView.setPixelateMode(editConfig.isPixelateEnabled());
+                        applyDefaultPixelConfigToAllLayers();
                         inspectorView.getImageEditPanel().syncFromConfig();
                         inspectorView.getLayerPanel().refresh();
+                        syncActiveLayerUI();
                         dirtyComposite = true;
                         dirtyEdit = true;
                         syncHistoryAndUndoUI();
@@ -919,28 +979,24 @@ public class MainView extends BorderPane {
     private void loadLastPreferences() {
         // 1. 前回の変換・編集設定を復元
         SettingsPersistence.loadConfigs(pixelConfig, editConfig);
-        topToolbarView.setPixelateSelected(editConfig.isPixelateEnabled());
+        ribbonBarView.setLayerPixelateSelected(editConfig.isPixelateEnabled());
         canvasView.setPixelateMode(editConfig.isPixelateEnabled());
-        toolOptionsBar.updateForTool(activeTool, editConfig.isPixelateEnabled());
         inspectorView.getImageEditPanel().syncFromConfig();
         inspectorView.getPixelControlPanel().syncUIFromConfig();
 
         // 2. 表示状態・自動フィット・リアルタイム反映・タブ位置を復元
         boolean savedAutoFit = prefs.getBoolean(PREF_KEY_AUTO_FIT, false);
         canvasView.setAutoFit(savedAutoFit);
-        topToolbarView.setAutoFitSelected(savedAutoFit);
-        menuBarView.setAutoFitSelected(savedAutoFit);
+        ribbonBarView.setAutoFitSelected(savedAutoFit);
 
         boolean savedGrid = SettingsPersistence.getSavedShowGrid();
         canvasView.setShowGrid(savedGrid);
-        topToolbarView.setGridSelected(savedGrid);
-        menuBarView.setGridSelected(savedGrid);
+        ribbonBarView.setGridSelected(savedGrid);
 
         try {
             CanvasView.DisplayMode savedMode = CanvasView.DisplayMode.valueOf(SettingsPersistence.getSavedDisplayMode());
             canvasView.setDisplayMode(savedMode);
-            topToolbarView.setSelectedDisplayMode(savedMode);
-            menuBarView.setSelectedDisplayMode(savedMode);
+            ribbonBarView.setSelectedDisplayMode(savedMode);
         } catch (Exception ignored) {}
 
         inspectorView.getPixelControlPanel().setAutoApplySelected(SettingsPersistence.getSavedAutoApply());
@@ -984,11 +1040,13 @@ public class MainView extends BorderPane {
                     }
                     documentModel.replaceAllLayers(gif.width, gif.height, gifLayers, 0,
                         "GIF読込 (" + gifLayers.size() + "フレーム): " + file.getName());
+                    applyDefaultPixelConfigToAllLayers();
                     documentModel.setSoloActiveLayer(true);
 
                     dirtyComposite = true;
                     dirtyEdit = true;
                     inspectorView.getLayerPanel().refresh();
+                    syncActiveLayerUI();
                     inspectorView.selectLayerTab();
                     syncHistoryAndUndoUI();
                     primaryStage.setTitle("Pixel Art Studio — " + file.getName() + " (" + gifLayers.size() + "フレーム)");
@@ -1011,9 +1069,11 @@ public class MainView extends BorderPane {
             if (file.getParentFile() != null) prefs.put(PREF_KEY_LAST_DIR, file.getParentFile().getAbsolutePath());
 
             documentModel.loadSingleImage(img, file.getName());
+            applyDefaultPixelConfigToAllLayers();
             dirtyComposite = true;
             dirtyEdit = true;
             inspectorView.getLayerPanel().refresh();
+            syncActiveLayerUI();
             syncHistoryAndUndoUI();
             primaryStage.setTitle("Pixel Art Studio — " + file.getName());
             statusBarView.setStatus("画像を読み込みました: " + file.getName());
@@ -1027,11 +1087,12 @@ public class MainView extends BorderPane {
         debounceTimer.playFromStart();
     }
 
+    private void applyDefaultPixelConfigToAllLayers() {
+        documentModel.copyPixelConfigToAllLayers(pixelConfig, editConfig.isPixelateEnabled());
+    }
+
     /**
-     * ステージ別キャッシュを活用した高速レンダリングパイプライン。
-     * Stage 1: マルチレイヤー合成 (dirtyComposite時のみ)
-     * Stage 2: 変形・色調補正・フィルター (dirtyEdit時のみ)
-     * Stage 3: Pixel化 (Pixel化ON時のみ。OFFならStage2結果をそのまま表示)
+     * レイヤーごとの個別 PixelConfig キャッシュを活用した高速レンダリングパイプライン。
      */
     private void runRenderPipeline(boolean fitAfterRender) {
         if (!documentModel.hasDocument()) return;
@@ -1039,52 +1100,32 @@ public class MainView extends BorderPane {
         long generation = renderGeneration.incrementAndGet();
         statusBarView.setBusy(true);
 
-        boolean needComposite = dirtyComposite || cachedCompositeDoc == null;
-        boolean needEdit = needComposite || dirtyEdit || cachedEditedDoc == null;
         dirtyComposite = false;
         dirtyEdit = false;
 
         ImageEditConfig editSnap = editConfig.copy();
-        PixelConfig pixelSnap = pixelConfig.copy();
-
-        // マルチレイヤー合成はモデルスレッド安全のためここでスナップショット実行（1枚時はゼロコスト）
-        BufferedImage preComposite = needComposite ? documentModel.compositeAllLayers() : cachedCompositeDoc;
+        BufferedImage rawComposite = documentModel.compositeAllLayers();
 
         renderExecutor.submit(() -> {
             if (generation != renderGeneration.get()) return;
 
-            BufferedImage comp = preComposite;
-            cachedCompositeDoc = comp;
-
-            BufferedImage edited;
-            if (needEdit) {
-                edited = ImageEditProcessor.process(comp, editSnap);
-                cachedEditedDoc = edited;
-            } else {
-                edited = cachedEditedDoc;
-            }
+            BufferedImage layered = documentModel.compositePerLayerPixelated();
+            if (layered == null) return;
 
             if (generation != renderGeneration.get()) return;
 
-            BufferedImage finalOutput;
-            if (editSnap.isPixelateEnabled()) {
-                finalOutput = PixelConverter.convert(edited, pixelSnap);
-            } else {
-                finalOutput = ImageEditProcessor.applyBasicBCS(edited, pixelSnap.getBrightness(), pixelSnap.getContrast(), pixelSnap.getSaturation());
-            }
+            BufferedImage finalOutput = ImageEditProcessor.process(layered, editSnap);
 
             Platform.runLater(() -> {
                 if (generation != renderGeneration.get()) return;
-                layerManager.setSourceImage(comp);
+                layerManager.setSourceImage(rawComposite);
                 layerManager.setPixelatedImage(finalOutput);
                 canvasView.invalidateImageCache();
                 syncHistoryAndUndoUI();
 
-                statusBarView.setImageDimensions(comp.getWidth(), comp.getHeight(), finalOutput.getWidth(), finalOutput.getHeight());
+                statusBarView.setImageDimensions(rawComposite.getWidth(), rawComposite.getHeight(), finalOutput.getWidth(), finalOutput.getHeight());
                 statusBarView.setBusy(false);
-                statusBarView.setStatus(editSnap.isPixelateEnabled()
-                    ? String.format("ドット絵変換完了 (%d × %d px)", finalOutput.getWidth(), finalOutput.getHeight())
-                    : String.format("画像編集プレビュー (%d × %d px)", finalOutput.getWidth(), finalOutput.getHeight()));
+                statusBarView.setStatus(String.format("レンダリング完了 (%d × %d px)", finalOutput.getWidth(), finalOutput.getHeight()));
 
                 inspectorView.getInfoPanel().updateHistogram(finalOutput);
 

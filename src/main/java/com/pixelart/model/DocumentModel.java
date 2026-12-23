@@ -284,12 +284,16 @@ public class DocumentModel {
      * 全レイヤーをクロップします。
      */
     public void crop(int x, int y, int w, int h) {
+        crop(x, y, w, h, false);
+    }
+
+    public void crop(int x, int y, int w, int h, boolean disablePixelate) {
         if (!hasDocument()) return;
         int cx = Math.max(0, Math.min(width - 1, x));
         int cy = Math.max(0, Math.min(height - 1, y));
         int cw = Math.max(1, Math.min(width - cx, w));
         int ch = Math.max(1, Math.min(height - cy, h));
-        if (cx == 0 && cy == 0 && cw == width && ch == height) return;
+        if (cx == 0 && cy == 0 && cw == width && ch == height && !disablePixelate) return;
 
         for (ImageLayer layer : layers) {
             BufferedImage sub = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_ARGB);
@@ -297,11 +301,14 @@ public class DocumentModel {
             g.drawImage(layer.getImage(), 0, 0, cw, ch, cx, cy, cx + cw, cy + ch, null);
             g.dispose();
             layer.setImage(sub);
+            if (disablePixelate) {
+                layer.setPixelateEnabled(false);
+            }
         }
         this.width = cw;
         this.height = ch;
         this.selectionMask = null;
-        commitHistory(String.format("クロップ (%d×%d)", cw, ch));
+        commitHistory(String.format(disablePixelate ? "自由クロップ・非Pixel (%d×%d)" : "クロップ (%d×%d)", cw, ch));
     }
 
     /**
@@ -309,6 +316,10 @@ public class DocumentModel {
      * 指定矩形の外側を透過にして切り抜きます。
      */
     public boolean cropActiveLayerOnly(int x, int y, int w, int h) {
+        return cropActiveLayerOnly(x, y, w, h, false);
+    }
+
+    public boolean cropActiveLayerOnly(int x, int y, int w, int h, boolean disablePixelate) {
         if (!hasDocument()) return false;
         ImageLayer active = getActiveLayer();
         if (active == null || active.isLocked()) return false;
@@ -324,8 +335,11 @@ public class DocumentModel {
         g.dispose();
 
         active.setImage(cropped);
+        if (disablePixelate) {
+            active.setPixelateEnabled(false);
+        }
         this.selectionMask = null;
-        commitHistory(String.format("選択レイヤーのみ切り抜き (%d×%d)", cw, ch));
+        commitHistory(String.format(disablePixelate ? "選択レイヤー自由切り抜き・非Pixel (%d×%d)" : "選択レイヤーのみ切り抜き (%d×%d)", cw, ch));
         return true;
     }
 
@@ -603,6 +617,10 @@ public class DocumentModel {
 
             String layerName = "T: " + (label != null && !label.isBlank() ? label : "スタンプ");
             ImageLayer layer = new ImageLayer(layerName, canvas);
+            layer.setPixelateEnabled(nearestNeighbor);
+            if (nearestNeighbor && getActiveLayer() != null) {
+                layer.setPixelConfig(getActiveLayer().getPixelConfig());
+            }
             int insertIdx = Math.min(layers.size(), Math.max(0, activeLayerIndex + 1));
             layers.add(insertIdx, layer);
             activeLayerIndex = insertIdx;
@@ -631,6 +649,88 @@ public class DocumentModel {
             return new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         }
         return compositeSubset(layers, width, height);
+    }
+
+    /**
+     * レイヤー個別の Pixel化 ON/OFF と PixelConfig（高速キャッシュ付き）を適用して全可視レイヤーを合成します。
+     */
+    public BufferedImage compositePerLayerPixelated() {
+        if (!hasDocument()) return null;
+
+        List<ImageLayer> targets = new ArrayList<>();
+        if (soloActiveLayer) {
+            ImageLayer active = getActiveLayer();
+            if (active != null && active.isVisible() && active.getImage() != null) {
+                targets.add(active);
+            }
+        } else {
+            for (ImageLayer l : layers) {
+                if (l.isVisible() && l.getImage() != null && l.getOpacity() > 0.001) {
+                    targets.add(l);
+                }
+            }
+        }
+        if (targets.isEmpty()) {
+            return new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        }
+
+        // 単一レイヤーかつ Pixel化 ON・不透明度100%・通常ブレンドならドット絵原寸をそのまま返す（最速＆1:1保存も維持）
+        if (targets.size() == 1) {
+            ImageLayer only = targets.get(0);
+            if (!only.isPixelateEnabled()) {
+                return only.getImage();
+            }
+            if (only.getOpacity() >= 0.999 && only.getBlendMode() == ImageLayer.BlendMode.NORMAL) {
+                if (only.isPixelDirty()) {
+                    only.setCachedPixelated(com.pixelart.processor.PixelConverter.convert(only.getImage(), only.getPixelConfig()));
+                }
+                return only.getCachedPixelated();
+            }
+        }
+
+        // 複数レイヤー合成：各レイヤーをキャッシュ経由でピクセル化（ON時）し、ドキュメント解像度で合成
+        List<ImageLayer> renderLayers = new ArrayList<>(targets.size());
+        for (ImageLayer l : targets) {
+            BufferedImage srcImg;
+            if (l.isPixelateEnabled()) {
+                if (l.isPixelDirty()) {
+                    l.setCachedPixelated(com.pixelart.processor.PixelConverter.convert(l.getImage(), l.getPixelConfig()));
+                }
+                BufferedImage pix = l.getCachedPixelated();
+                if (pix != null && (pix.getWidth() != width || pix.getHeight() != height)) {
+                    BufferedImage scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D g = scaled.createGraphics();
+                    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                    g.drawImage(pix, 0, 0, width, height, null);
+                    g.dispose();
+                    srcImg = scaled;
+                } else {
+                    srcImg = pix != null ? pix : l.getImage();
+                }
+            } else {
+                srcImg = l.getImage();
+            }
+            ImageLayer proxy = new ImageLayer(l.getName(), srcImg);
+            proxy.setVisible(true);
+            proxy.setOpacity(l.getOpacity());
+            proxy.setBlendMode(l.getBlendMode());
+            renderLayers.add(proxy);
+        }
+        return compositeSubset(renderLayers, width, height);
+    }
+
+    public void copyPixelConfigToAllLayers(PixelConfig sourceConfig, boolean pixelateEnabled) {
+        if (sourceConfig == null) return;
+        for (ImageLayer layer : layers) {
+            layer.setPixelateEnabled(pixelateEnabled);
+            layer.setPixelConfig(sourceConfig);
+        }
+    }
+
+    public void invalidateAllPixelCaches() {
+        for (ImageLayer layer : layers) {
+            layer.invalidatePixelCache();
+        }
     }
 
     public static BufferedImage compositeSubset(List<ImageLayer> subset, int width, int height) {
