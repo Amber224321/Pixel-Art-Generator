@@ -2,8 +2,11 @@ package com.pixelart.ui;
 
 import com.pixelart.model.BrushSettings;
 import com.pixelart.model.DocumentModel;
+import com.pixelart.model.GuideConfig;
+import com.pixelart.model.ImageLayer;
 import com.pixelart.model.LayerManager;
 import com.pixelart.model.TextStamp;
+import javafx.animation.AnimationTimer;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
@@ -57,6 +60,10 @@ public class CanvasView extends StackPane {
     private final LayerManager layerManager;
     private final DocumentModel documentModel;
     private final VBox emptyStateBox;
+    private GuideConfig guideConfig = new GuideConfig();
+    private double antsPhase = 0.0;
+    private long lastAntsNanos = 0L;
+    private final AnimationTimer antsTimer;
 
     private double scale = 1.0;
     private double translateX = 0.0;
@@ -78,9 +85,16 @@ public class CanvasView extends StackPane {
     private boolean bucketContiguous = true;
     private double cropAspectRatio = 0.0; // 0 = 自由
     private boolean cropSnapToPixel = true;
-    private String shapeType = "RECT";    // LINE, RECT, OVAL
+    private String shapeType = "RECT";
     private boolean shapeFilled = false;
+    private boolean shapePixelArtMode = true;
     private TextStamp pendingStamp = null;
+    private double stampScale = 1.0;
+    private int stampRotationDeg = 0;
+
+    // グラデーション設定参照用サプライヤ
+    private java.util.function.Supplier<Color> gradientEndColorSupplier = () -> Color.web("#38BDF8");
+    private java.util.function.BooleanSupplier gradientDitherSupplier = () -> true;
 
     // インタラクション状態
     private double splitRatio = 0.5;
@@ -89,8 +103,16 @@ public class CanvasView extends StackPane {
     private boolean drawingPixelRetouch = false;
     private boolean drawingDocBrush = false;
     private boolean draggingCrop = false;
+    private int cropDragHandle = -1; // -1=新規, 0=TL, 1=TR, 2=BL, 3=BR
     private boolean draggingSelect = false;
+    private boolean draggingLasso = false;
+    private final java.util.List<int[]> lassoPoints = new java.util.ArrayList<>();
     private boolean draggingShape = false;
+    private boolean draggingGradient = false;
+    private boolean draggingMoveLayer = false;
+    private int moveLayerLastX, moveLayerLastY;
+    private boolean moveLayerMoved = false;
+    private double lastMouseX = -1, lastMouseY = -1;
 
     private int lastDrawPx = -1;
     private int lastDrawPy = -1;
@@ -164,9 +186,24 @@ public class CanvasView extends StackPane {
         canvas.setOnMouseExited(e -> {
             hoverPx = -1;
             hoverPy = -1;
-            if (toolMode != RetouchToolbarView.ToolMode.PAN) redraw();
+            lastMouseX = -1;
+            lastMouseY = -1;
+            if (toolMode != RetouchToolbarView.ToolMode.PAN || guideConfig.isShowRuler()) redraw();
             if (hoverPixelListener != null) hoverPixelListener.onHoverPixel(-1, -1, null);
         });
+
+        antsTimer = new AnimationTimer() {
+            @Override
+            public void handle(long now) {
+                if (!documentModel.hasSelection()) return;
+                if (now - lastAntsNanos >= 120_000_000L) {
+                    lastAntsNanos = now;
+                    antsPhase = (antsPhase + 2.0) % 10.0;
+                    redraw();
+                }
+            }
+        };
+        antsTimer.start();
 
         redraw();
     }
@@ -267,6 +304,41 @@ public class CanvasView extends StackPane {
         Image pixelFx = getCompositedFxImage(composited);
         Image sourceFx = getSourceFxImage(source);
 
+        // 3x3 シームレスタイルプレビュー（キャンバス外側に周囲8枚を描画）
+        if (guideConfig.isShowTilePreview() && pixelFx != null && displayMode != DisplayMode.ORIGINAL) {
+            g.restore(); // 一旦クリップ解除して周囲8タイルを描画
+            g.save();
+            g.setGlobalAlpha(0.55);
+            g.setImageSmoothing(!pixelateMode);
+            for (int ty = -1; ty <= 1; ty++) {
+                for (int tx = -1; tx <= 1; tx++) {
+                    if (tx == 0 && ty == 0) continue;
+                    g.drawImage(pixelFx, drawX + tx * drawW, drawY + ty * drawH, drawW, drawH);
+                }
+            }
+            g.restore();
+            g.save();
+            g.beginPath();
+            g.rect(drawX, drawY, drawW, drawH);
+            g.clip();
+            drawCheckerboard(g, drawX, drawY, drawW, drawH);
+        }
+
+        // オニオンスキン（直前レイヤーを半透明で下に透かし表示）
+        if (guideConfig.isShowOnionSkin() && documentModel.getLayers().size() > 1) {
+            int prevIdx = documentModel.getActiveLayerIndex() - 1;
+            if (prevIdx >= 0 && prevIdx < documentModel.getLayers().size()) {
+                BufferedImage prevImg = documentModel.getLayers().get(prevIdx).getImage();
+                if (prevImg != null) {
+                    g.save();
+                    g.setGlobalAlpha(0.28);
+                    g.setImageSmoothing(!pixelateMode);
+                    g.drawImage(SwingFXUtils.toFXImage(prevImg, null), drawX, drawY, drawW, drawH);
+                    g.restore();
+                }
+            }
+        }
+
         if (displayMode == DisplayMode.ORIGINAL && sourceFx != null) {
             g.setImageSmoothing(true);
             g.drawImage(sourceFx, drawX, drawY, drawW, drawH);
@@ -297,6 +369,9 @@ public class CanvasView extends StackPane {
             drawPixelGrid(g, drawX, drawY, drawW, drawH, imgW, imgH);
         }
 
+        // ガイド（カスタムグリッド・中央線・三分割線）
+        drawGuideOverlays(g, drawX, drawY, drawW, drawH);
+
         // 選択範囲オーバーレイ
         if (documentModel.hasSelection()) {
             drawSelectionOverlay(g, drawX, drawY, drawW, drawH);
@@ -305,6 +380,16 @@ public class CanvasView extends StackPane {
         // 矩形選択ドラッグ中プレビュー
         if (draggingSelect) {
             drawDocRectOverlay(g, drawX, drawY, drawW, drawH, dragOriginDocX, dragOriginDocY, dragCurrDocX, dragCurrDocY, Color.CYAN, true);
+        }
+
+        // なげなわドラッグ中プレビュー
+        if (draggingLasso && lassoPoints.size() >= 2) {
+            drawLassoPreview(g, drawX, drawY, drawW, drawH);
+        }
+
+        // グラデーションドラッグ中プレビュー
+        if (draggingGradient) {
+            drawGradientPreview(g, drawX, drawY, drawW, drawH);
         }
 
         // 図形ドラッグ中プレビュー
@@ -351,6 +436,165 @@ public class CanvasView extends StackPane {
         } else if (displayMode == DisplayMode.ORIGINAL && sourceFx != null) {
             drawCornerBadge(g, Math.max(14, drawX + 10), Math.max(14, drawY + 10), "元画像");
         }
+
+        // 定規（ルーラー）
+        if (guideConfig.isShowRuler()) {
+            drawRulers(g, drawX, drawY, drawW, drawH);
+        }
+
+        // 小窓ナビゲーター（右下）
+        if (guideConfig.isShowNavigator() && pixelFx != null) {
+            drawNavigator(g, pixelFx, drawX, drawY, drawW, drawH);
+        }
+    }
+
+    private void drawGuideOverlays(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
+        int docW = Math.max(1, documentModel.getWidth());
+        int docH = Math.max(1, documentModel.getHeight());
+        if (guideConfig.isShowCustomGrid()) {
+            int step = Math.max(2, guideConfig.getCustomGridSize());
+            double sx = (step / (double) docW) * drawW;
+            double sy = (step / (double) docH) * drawH;
+            if (sx >= 4.0 && sy >= 4.0) {
+                g.setStroke(Color.rgb(56, 189, 248, 0.32));
+                g.setLineWidth(1.0);
+                for (double x = drawX + sx; x < drawX + drawW; x += sx) g.strokeLine(x, drawY, x, drawY + drawH);
+                for (double y = drawY + sy; y < drawY + drawH; y += sy) g.strokeLine(drawX, y, drawX + drawW, y);
+            }
+        }
+        if (guideConfig.isShowCenterLines()) {
+            g.setStroke(Color.rgb(244, 63, 94, 0.65));
+            g.setLineWidth(1.2);
+            g.setLineDashes(6, 4);
+            g.strokeLine(drawX + drawW / 2.0, drawY, drawX + drawW / 2.0, drawY + drawH);
+            g.strokeLine(drawX, drawY + drawH / 2.0, drawX + drawW, drawY + drawH / 2.0);
+            g.setLineDashes(null);
+        }
+        if (guideConfig.isShowRuleOfThirds()) {
+            g.setStroke(Color.rgb(250, 204, 21, 0.55));
+            g.setLineWidth(1.0);
+            g.setLineDashes(4, 4);
+            for (int i = 1; i <= 2; i++) {
+                double rx = drawX + drawW * i / 3.0;
+                double ry = drawY + drawH * i / 3.0;
+                g.strokeLine(rx, drawY, rx, drawY + drawH);
+                g.strokeLine(drawX, ry, drawX + drawW, ry);
+            }
+            g.setLineDashes(null);
+        }
+    }
+
+    private void drawRulers(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
+        double cw = canvas.getWidth(), ch = canvas.getHeight();
+        double rSize = 20;
+        g.save();
+        g.setFill(Color.rgb(24, 28, 38, 0.88));
+        g.fillRect(0, 0, cw, rSize);
+        g.fillRect(0, 0, rSize, ch);
+        g.setStroke(Color.rgb(148, 163, 184, 0.55));
+        g.setLineWidth(1.0);
+        g.strokeLine(0, rSize, cw, rSize);
+        g.strokeLine(rSize, 0, rSize, ch);
+
+        int docW = Math.max(1, documentModel.getWidth());
+        int docH = Math.max(1, documentModel.getHeight());
+        double pxPerDoc = drawW / docW;
+        int tickStep = pxPerDoc >= 8 ? 10 : (pxPerDoc >= 2 ? 50 : (pxPerDoc >= 0.5 ? 100 : 250));
+
+        g.setFill(Color.rgb(226, 232, 240, 0.9));
+        g.setFont(Font.font("Segoe UI", 9.5));
+        for (int x = 0; x <= docW; x += tickStep) {
+            double sx = drawX + x * pxPerDoc;
+            if (sx < rSize || sx > cw) continue;
+            g.strokeLine(sx, rSize - 6, sx, rSize);
+            g.fillText(String.valueOf(x), sx + 2, 11);
+        }
+        double pyPerDoc = drawH / docH;
+        for (int y = 0; y <= docH; y += tickStep) {
+            double sy = drawY + y * pyPerDoc;
+            if (sy < rSize || sy > ch) continue;
+            g.strokeLine(rSize - 6, sy, rSize, sy);
+        }
+        if (lastMouseX >= rSize) {
+            g.setStroke(Color.web("#F43F5E"));
+            g.strokeLine(lastMouseX, 0, lastMouseX, rSize);
+        }
+        if (lastMouseY >= rSize) {
+            g.setStroke(Color.web("#F43F5E"));
+            g.strokeLine(0, lastMouseY, rSize, lastMouseY);
+        }
+        g.restore();
+    }
+
+    private void drawNavigator(GraphicsContext g, Image img, double drawX, double drawY, double drawW, double drawH) {
+        double cw = canvas.getWidth(), ch = canvas.getHeight();
+        double maxNav = 136;
+        double ratio = Math.min(maxNav / img.getWidth(), maxNav / img.getHeight());
+        double nw = Math.max(36, img.getWidth() * ratio);
+        double nh = Math.max(36, img.getHeight() * ratio);
+        double nx = cw - nw - 14;
+        double ny = ch - nh - 14;
+
+        g.save();
+        g.setFill(Color.rgb(15, 18, 26, 0.86));
+        g.fillRoundRect(nx - 5, ny - 5, nw + 10, nh + 10, 6, 6);
+        g.setStroke(Color.rgb(148, 163, 184, 0.6));
+        g.setLineWidth(1.0);
+        g.strokeRoundRect(nx - 5, ny - 5, nw + 10, nh + 10, 6, 6);
+        g.setImageSmoothing(false);
+        g.drawImage(img, nx, ny, nw, nh);
+
+        // 現在の表示ビューポート枠
+        double vx0 = Math.max(0, (0 - drawX) / drawW);
+        double vy0 = Math.max(0, (0 - drawY) / drawH);
+        double vx1 = Math.min(1, (cw - drawX) / drawW);
+        double vy1 = Math.min(1, (ch - drawY) / drawH);
+        g.setStroke(Color.web("#F43F5E"));
+        g.setLineWidth(1.6);
+        g.strokeRect(nx + vx0 * nw, ny + vy0 * nh, Math.max(4, (vx1 - vx0) * nw), Math.max(4, (vy1 - vy0) * nh));
+        g.restore();
+    }
+
+    private void drawLassoPreview(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
+        int dw = Math.max(1, documentModel.getWidth());
+        int dh = Math.max(1, documentModel.getHeight());
+        int n = lassoPoints.size();
+        double[] xs = new double[n];
+        double[] ys = new double[n];
+        for (int i = 0; i < n; i++) {
+            xs[i] = drawX + (lassoPoints.get(i)[0] / (double) dw) * drawW;
+            ys[i] = drawY + (lassoPoints.get(i)[1] / (double) dh) * drawH;
+        }
+        g.save();
+        g.setFill(Color.rgb(56, 189, 248, 0.18));
+        g.fillPolygon(xs, ys, n);
+        g.setStroke(Color.WHITE);
+        g.setLineWidth(1.6);
+        g.setLineDashes(5, 3);
+        g.strokePolyline(xs, ys, n);
+        g.setLineDashes(null);
+        g.restore();
+    }
+
+    private void drawGradientPreview(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
+        int dw = Math.max(1, documentModel.getWidth());
+        int dh = Math.max(1, documentModel.getHeight());
+        double sx0 = drawX + (dragOriginDocX / (double) dw) * drawW;
+        double sy0 = drawY + (dragOriginDocY / (double) dh) * drawH;
+        double sx1 = drawX + (dragCurrDocX / (double) dw) * drawW;
+        double sy1 = drawY + (dragCurrDocY / (double) dh) * drawH;
+        g.save();
+        g.setStroke(Color.BLACK);
+        g.setLineWidth(3.0);
+        g.strokeLine(sx0, sy0, sx1, sy1);
+        g.setStroke(Color.WHITE);
+        g.setLineWidth(1.5);
+        g.strokeLine(sx0, sy0, sx1, sy1);
+        g.setFill(drawColor);
+        g.fillOval(sx0 - 5, sy0 - 5, 10, 10);
+        g.setFill(gradientEndColorSupplier.get());
+        g.fillOval(sx1 - 5, sy1 - 5, 10, 10);
+        g.restore();
     }
 
     private void drawStampPreview(GraphicsContext g, double drawX, double drawY, double drawW, double drawH) {
@@ -361,25 +605,25 @@ public class CanvasView extends StackPane {
 
         double pw, ph;
         if (pendingStamp.isPixelMode()) {
-            pw = fx.getWidth() * scale;
-            ph = fx.getHeight() * scale;
+            pw = fx.getWidth() * scale * stampScale;
+            ph = fx.getHeight() * scale * stampScale;
         } else {
             double docToView = documentModel.hasDocument() ? (drawW / documentModel.getWidth()) : scale;
-            pw = fx.getWidth() * docToView;
-            ph = fx.getHeight() * docToView;
+            pw = fx.getWidth() * docToView * stampScale;
+            ph = fx.getHeight() * docToView * stampScale;
         }
-        double px = cx - pw / 2.0;
-        double py = cy - ph / 2.0;
 
         g.save();
+        g.translate(cx, cy);
+        g.rotate(stampRotationDeg);
         g.setGlobalAlpha(0.78);
         g.setImageSmoothing(!pendingStamp.isPixelMode());
-        g.drawImage(fx, px, py, pw, ph);
+        g.drawImage(fx, -pw / 2.0, -ph / 2.0, pw, ph);
         g.setGlobalAlpha(1.0);
         g.setStroke(Color.web("#38BDF8"));
         g.setLineWidth(1.4);
         g.setLineDashes(5, 3);
-        g.strokeRect(px, py, pw, ph);
+        g.strokeRect(-pw / 2.0, -ph / 2.0, pw, ph);
         g.setLineDashes(null);
         g.restore();
     }
@@ -453,13 +697,35 @@ public class CanvasView extends StackPane {
         double cellW = (drawW / dw) * step;
         double cellH = (drawH / dh) * step;
 
-        g.setFill(Color.rgb(56, 189, 248, 0.26));
+        int minX = dw, minY = dh, maxX = -1, maxY = -1;
+        g.setFill(Color.rgb(56, 189, 248, 0.22));
         for (int y = 0; y < dh; y += step) {
             for (int x = 0; x < dw; x += step) {
                 if (mask[y][x]) {
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
                     g.fillRect(drawX + (x / (double) dw) * drawW, drawY + (y / (double) dh) * drawH, Math.max(1, cellW), Math.max(1, cellH));
                 }
             }
+        }
+        if (maxX >= minX && maxY >= minY) {
+            double bx = drawX + (minX / (double) dw) * drawW;
+            double by = drawY + (minY / (double) dh) * drawH;
+            double bw = Math.max(cellW, ((maxX - minX + step) / (double) dw) * drawW);
+            double bh = Math.max(cellH, ((maxY - minY + step) / (double) dh) * drawH);
+            g.save();
+            g.setLineWidth(1.5);
+            g.setStroke(Color.BLACK);
+            g.setLineDashes(5, 5);
+            g.setLineDashOffset(antsPhase);
+            g.strokeRect(bx, by, bw, bh);
+            g.setStroke(Color.WHITE);
+            g.setLineDashOffset(antsPhase + 5.0);
+            g.strokeRect(bx, by, bw, bh);
+            g.setLineDashes(null);
+            g.restore();
         }
     }
 
@@ -490,6 +756,17 @@ public class CanvasView extends StackPane {
         g.setStroke(Color.WHITE);
         g.setLineWidth(2.0);
         g.strokeRect(rx, ry, rw, rh);
+
+        // 四隅ハンドル（ドラッグで微調整可能）
+        double hs = 8.0;
+        double[][] corners = {{rx, ry}, {rx + rw, ry}, {rx, ry + rh}, {rx + rw, ry + rh}};
+        for (double[] c : corners) {
+            g.setFill(Color.WHITE);
+            g.fillRect(c[0] - hs / 2.0, c[1] - hs / 2.0, hs, hs);
+            g.setStroke(Color.web("#0F172A"));
+            g.setLineWidth(1.5);
+            g.strokeRect(c[0] - hs / 2.0, c[1] - hs / 2.0, hs, hs);
+        }
 
         String cropBadge = cropSnapToPixel
             ? String.format("ドット吸着 %d × %d px", rect[2], rect[3])
@@ -707,13 +984,34 @@ public class CanvasView extends StackPane {
     public void setBucketContiguous(boolean contiguous) { this.bucketContiguous = contiguous; }
     public void setCropAspectRatio(double ratio) { this.cropAspectRatio = Math.max(0.0, ratio); }
     public void setCropSnapToPixel(boolean snap) { this.cropSnapToPixel = snap; redraw(); }
+    public void setGuideConfig(GuideConfig cfg) {
+        if (cfg != null) {
+            this.guideConfig = cfg;
+            redraw();
+        }
+    }
     public void setShapeType(String type) { this.shapeType = type; }
     public void setShapeFilled(boolean filled) { this.shapeFilled = filled; }
+    public void setShapePixelArtMode(boolean pixelArt) { this.shapePixelArtMode = pixelArt; }
+    public void setGradientSuppliers(java.util.function.Supplier<Color> endColorSup, java.util.function.BooleanSupplier ditherSup) {
+        this.gradientEndColorSupplier = endColorSup;
+        this.gradientDitherSupplier = ditherSup;
+    }
 
     public void setPendingStamp(TextStamp stamp) {
         this.pendingStamp = stamp;
+        this.stampScale = 1.0;
+        this.stampRotationDeg = 0;
         redraw();
     }
+    public void rotatePendingStamp90() {
+        if (pendingStamp != null) {
+            stampRotationDeg = (stampRotationDeg + 90) % 360;
+            redraw();
+        }
+    }
+    public double getStampScale() { return stampScale; }
+    public int getStampRotationDeg() { return stampRotationDeg; }
     public boolean hasPendingStamp() { return pendingStamp != null; }
     public void clearPendingStamp() {
         if (pendingStamp != null) {
@@ -790,6 +1088,13 @@ public class CanvasView extends StackPane {
     }
 
     private void handleScroll(ScrollEvent event) {
+        if (pendingStamp != null) {
+            double f = event.getDeltaY() > 0 ? 1.12 : (1.0 / 1.12);
+            stampScale = Math.max(0.2, Math.min(6.0, stampScale * f));
+            redraw();
+            event.consume();
+            return;
+        }
         if (layerManager.getCompositedImage() == null && layerManager.getLayer1Source() == null) return;
         double oldScale = scale;
         double factor = event.getDeltaY() > 0 ? 1.18 : (1.0 / 1.18);
@@ -836,13 +1141,37 @@ public class CanvasView extends StackPane {
         int[] dispPt = toDisplayPixelCoords(event.getX(), event.getY());
 
         switch (toolMode) {
+            case MOVE_LAYER -> {
+                if (docPt != null) {
+                    draggingMoveLayer = true;
+                    moveLayerLastX = docPt[0];
+                    moveLayerLastY = docPt[1];
+                    moveLayerMoved = false;
+                }
+            }
             case CROP -> {
                 if (docPt != null) {
+                    int handle = hitTestCropHandle(event.getX(), event.getY());
                     draggingCrop = true;
-                    dragOriginDocX = docPt[0];
-                    dragOriginDocY = docPt[1];
-                    dragCurrDocX = docPt[0];
-                    dragCurrDocY = docPt[1];
+                    cropDragHandle = handle;
+                    if (handle >= 0 && pendingCropRect != null) {
+                        int x0 = pendingCropRect[0], y0 = pendingCropRect[1];
+                        int x1 = x0 + pendingCropRect[2], y1 = y0 + pendingCropRect[3];
+                        // 反対側の角を固定点にする
+                        switch (handle) {
+                            case 0 -> { dragOriginDocX = x1; dragOriginDocY = y1; }
+                            case 1 -> { dragOriginDocX = x0; dragOriginDocY = y1; }
+                            case 2 -> { dragOriginDocX = x1; dragOriginDocY = y0; }
+                            case 3 -> { dragOriginDocX = x0; dragOriginDocY = y0; }
+                        }
+                        dragCurrDocX = docPt[0];
+                        dragCurrDocY = docPt[1];
+                    } else {
+                        dragOriginDocX = docPt[0];
+                        dragOriginDocY = docPt[1];
+                        dragCurrDocX = docPt[0];
+                        dragCurrDocY = docPt[1];
+                    }
                     updatePendingCrop();
                     redraw();
                 }
@@ -857,11 +1186,36 @@ public class CanvasView extends StackPane {
                     redraw();
                 }
             }
+            case LASSO_SELECT -> {
+                if (docPt != null) {
+                    draggingLasso = true;
+                    lassoPoints.clear();
+                    lassoPoints.add(new int[]{docPt[0], docPt[1]});
+                    redraw();
+                }
+            }
             case MAGIC_WAND -> {
                 if (docPt != null) {
                     documentModel.magicWandSelect(docPt[0], docPt[1], wandTolerance);
                     redraw();
                     if (onRetouchChanged != null) onRetouchChanged.run();
+                }
+            }
+            case COLOR_SELECT -> {
+                if (docPt != null) {
+                    documentModel.selectColorRange(docPt[0], docPt[1], wandTolerance);
+                    redraw();
+                    if (onRetouchChanged != null) onRetouchChanged.run();
+                }
+            }
+            case GRADIENT -> {
+                if (docPt != null) {
+                    draggingGradient = true;
+                    dragOriginDocX = docPt[0];
+                    dragOriginDocY = docPt[1];
+                    dragCurrDocX = docPt[0];
+                    dragCurrDocY = docPt[1];
+                    redraw();
                 }
             }
             case SHAPE -> {
@@ -928,7 +1282,7 @@ public class CanvasView extends StackPane {
                     drawingDocBrush = true;
                     lastDrawPx = docPt[0];
                     lastDrawPy = docPt[1];
-                    documentModel.drawBrushStroke(docPt[0], docPt[1], docPt[0], docPt[1], rgb, activeBrush, erase);
+                    documentModel.drawBrushStroke(docPt[0], docPt[1], docPt[0], docPt[1], rgb, activeBrush, erase, guideConfig.isShowTilePreview());
                     if (onDocumentMutated != null) onDocumentMutated.run();
                 }
             }
@@ -967,11 +1321,60 @@ public class CanvasView extends StackPane {
             }
             return;
         }
-        if (draggingSelect || draggingShape) {
+        if (draggingMoveLayer) {
+            int[] docPt = toDocumentCoordsClamped(event.getX(), event.getY());
+            if (docPt != null) {
+                int dx = docPt[0] - moveLayerLastX;
+                int dy = docPt[1] - moveLayerLastY;
+                if (dx != 0 || dy != 0) {
+                    if (documentModel.moveActiveLayer(dx, dy, false)) {
+                        moveLayerMoved = true;
+                        moveLayerLastX = docPt[0];
+                        moveLayerLastY = docPt[1];
+                        if (onDocumentMutated != null) onDocumentMutated.run();
+                    }
+                }
+            }
+            return;
+        }
+        if (draggingLasso) {
+            int[] docPt = toDocumentCoordsClamped(event.getX(), event.getY());
+            if (docPt != null) {
+                lassoPoints.add(new int[]{docPt[0], docPt[1]});
+                redraw();
+            }
+            return;
+        }
+        if (draggingGradient) {
             int[] docPt = toDocumentCoordsClamped(event.getX(), event.getY());
             if (docPt != null) {
                 dragCurrDocX = docPt[0];
                 dragCurrDocY = docPt[1];
+                redraw();
+            }
+            return;
+        }
+        if (draggingSelect || draggingShape) {
+            int[] docPt = toDocumentCoordsClamped(event.getX(), event.getY());
+            if (docPt != null) {
+                if (draggingShape && event.isShiftDown()) {
+                    int dx = docPt[0] - dragOriginDocX;
+                    int dy = docPt[1] - dragOriginDocY;
+                    if ("LINE".equals(shapeType) || "ARROW".equals(shapeType) || "DOUBLE_ARROW".equals(shapeType)) {
+                        double ang = Math.atan2(dy, dx);
+                        double snapped = Math.round(ang / (Math.PI / 4.0)) * (Math.PI / 4.0);
+                        double dist = Math.hypot(dx, dy);
+                        dragCurrDocX = dragOriginDocX + (int) Math.round(Math.cos(snapped) * dist);
+                        dragCurrDocY = dragOriginDocY + (int) Math.round(Math.sin(snapped) * dist);
+                    } else {
+                        int side = Math.max(Math.abs(dx), Math.abs(dy));
+                        dragCurrDocX = dragOriginDocX + (dx >= 0 ? side : -side);
+                        dragCurrDocY = dragOriginDocY + (dy >= 0 ? side : -side);
+                    }
+                } else {
+                    dragCurrDocX = docPt[0];
+                    dragCurrDocY = docPt[1];
+                }
                 redraw();
             }
             return;
@@ -996,7 +1399,7 @@ public class CanvasView extends StackPane {
                 hoverPx = docPt[0];
                 hoverPy = docPt[1];
                 int rgb = toArgb(drawColor) & 0xFFFFFF;
-                documentModel.drawBrushStroke(lastDrawPx, lastDrawPy, docPt[0], docPt[1], rgb, getActiveBrushSettings(), toolMode == RetouchToolbarView.ToolMode.ERASER);
+                documentModel.drawBrushStroke(lastDrawPx, lastDrawPy, docPt[0], docPt[1], rgb, getActiveBrushSettings(), toolMode == RetouchToolbarView.ToolMode.ERASER, guideConfig.isShowTilePreview());
                 lastDrawPx = docPt[0];
                 lastDrawPy = docPt[1];
                 if (onDocumentMutated != null) onDocumentMutated.run();
@@ -1018,9 +1421,31 @@ public class CanvasView extends StackPane {
             }
             redraw();
         }
+        if (draggingMoveLayer) {
+            draggingMoveLayer = false;
+            if (moveLayerMoved) {
+                documentModel.commitHistory("レイヤー移動");
+                if (onRetouchChanged != null) onRetouchChanged.run();
+            }
+        }
+        if (draggingLasso) {
+            draggingLasso = false;
+            if (lassoPoints.size() >= 3) {
+                documentModel.selectLasso(lassoPoints);
+            }
+            lassoPoints.clear();
+            redraw();
+        }
+        if (draggingGradient) {
+            draggingGradient = false;
+            int rgb0 = toArgb(drawColor) & 0xFFFFFF;
+            int rgb1 = toArgb(gradientEndColorSupplier.get()) & 0xFFFFFF;
+            documentModel.drawGradientOnActiveLayer(dragOriginDocX, dragOriginDocY, dragCurrDocX, dragCurrDocY, rgb0, rgb1, gradientDitherSupplier.getAsBoolean());
+            if (onDocumentMutated != null) onDocumentMutated.run();
+        }
         if (draggingShape) {
             draggingShape = false;
-            documentModel.drawShape(shapeType, dragOriginDocX, dragOriginDocY, dragCurrDocX, dragCurrDocY, toAwtColor(drawColor), brushSize, shapeFilled);
+            documentModel.drawShape(shapeType, dragOriginDocX, dragOriginDocY, dragCurrDocX, dragCurrDocY, toAwtColor(drawColor), brushSize, shapeFilled, shapePixelArtMode);
             if (onDocumentMutated != null) onDocumentMutated.run();
         }
         if (drawingDocBrush) {
@@ -1090,7 +1515,26 @@ public class CanvasView extends StackPane {
         pendingCropRect = new int[]{x, y, Math.max(1, x2 - x), Math.max(1, y2 - y)};
     }
 
+    private int hitTestCropHandle(double mouseX, double mouseY) {
+        if (pendingCropRect == null || !documentModel.hasDocument()) return -1;
+        double[] rect = getImageDrawRect();
+        if (rect == null) return -1;
+        int dw = Math.max(1, documentModel.getWidth());
+        int dh = Math.max(1, documentModel.getHeight());
+        double rx = rect[0] + (pendingCropRect[0] / (double) dw) * rect[2];
+        double ry = rect[1] + (pendingCropRect[1] / (double) dh) * rect[3];
+        double rw = (pendingCropRect[2] / (double) dw) * rect[2];
+        double rh = (pendingCropRect[3] / (double) dh) * rect[3];
+        double[][] corners = {{rx, ry}, {rx + rw, ry}, {rx, ry + rh}, {rx + rw, ry + rh}};
+        for (int i = 0; i < 4; i++) {
+            if (Math.hypot(mouseX - corners[i][0], mouseY - corners[i][1]) <= 12.0) return i;
+        }
+        return -1;
+    }
+
     private void handleMouseMoved(MouseEvent event) {
+        lastMouseX = event.getX();
+        lastMouseY = event.getY();
         updateCursor(event.getX(), event.getY());
         int[] pt = toDisplayPixelCoords(event.getX(), event.getY());
         int newPx = pt != null ? pt[0] : -1;
@@ -1098,8 +1542,8 @@ public class CanvasView extends StackPane {
         boolean hoverChanged = (newPx != hoverPx || newPy != hoverPy);
         hoverPx = newPx;
         hoverPy = newPy;
-        if (hoverChanged && (pendingStamp != null || toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER
-                || toolMode == RetouchToolbarView.ToolMode.BUCKET || toolMode == RetouchToolbarView.ToolMode.EYEDROPPER)) {
+        if (guideConfig.isShowRuler() || (hoverChanged && (pendingStamp != null || toolMode == RetouchToolbarView.ToolMode.PEN || toolMode == RetouchToolbarView.ToolMode.ERASER
+                || toolMode == RetouchToolbarView.ToolMode.BUCKET || toolMode == RetouchToolbarView.ToolMode.EYEDROPPER))) {
             redraw();
         }
 

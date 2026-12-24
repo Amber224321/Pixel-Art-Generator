@@ -17,15 +17,19 @@ public class RetouchToolbarView extends VBox {
 
     public enum ToolMode {
         PAN("移動 / パン (V)"),
+        MOVE_LAYER("レイヤー移動 (L)"),
         CROP("クロップ / 切り抜き (C)"),
         SELECT_RECT("矩形選択 (M)"),
+        LASSO_SELECT("なげなわ選択"),
         MAGIC_WAND("マジックワンド自動選択 (W)"),
+        COLOR_SELECT("色域選択"),
         PEN("ペン / ブラシ (B)"),
         ERASER("消しゴム (E)"),
         BUCKET("塗りつぶし (F)"),
+        GRADIENT("グラデーション (G)"),
         EYEDROPPER("スポイト (I)"),
         SHAPE("図形描画 (U)"),
-        TEXT("テキスト挿入 (T)");
+        TEXT("テキストスタンプ (T)");
 
         private final String label;
         ToolMode(String label) { this.label = label; }

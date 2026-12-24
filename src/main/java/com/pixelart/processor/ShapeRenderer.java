@@ -65,11 +65,19 @@ public final class ShapeRenderer {
      */
     public static void drawAwt(Graphics2D g, String shapeCode, int x0, int y0, int x1, int y1,
                                Color color, int strokeWidth, boolean filled) {
+        drawAwt(g, shapeCode, x0, y0, x1, y1, color, strokeWidth, filled, false);
+    }
+
+    public static void drawAwt(Graphics2D g, String shapeCode, int x0, int y0, int x1, int y1,
+                               Color color, int strokeWidth, boolean filled, boolean pixelArtMode) {
         ShapeKind kind = ShapeKind.fromCode(shapeCode);
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+            pixelArtMode ? RenderingHints.VALUE_ANTIALIAS_OFF : RenderingHints.VALUE_ANTIALIAS_ON);
         g.setColor(color);
         float sw = Math.max(1f, strokeWidth);
-        g.setStroke(new BasicStroke(sw, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setStroke(new BasicStroke(sw,
+            pixelArtMode ? BasicStroke.CAP_SQUARE : BasicStroke.CAP_ROUND,
+            pixelArtMode ? BasicStroke.JOIN_MITER : BasicStroke.JOIN_ROUND));
 
         double rx = Math.min(x0, x1);
         double ry = Math.min(y0, y1);

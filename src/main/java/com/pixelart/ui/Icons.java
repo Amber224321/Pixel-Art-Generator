@@ -150,6 +150,39 @@ public final class Icons {
     public static final String INFO =
         "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 8v6m0-9h.01";
 
+    public static final String MOVE_LAYER =
+        "M12 2v20M2 12h20M12 2l-3 3m3-3l3 3M12 22l-3-3m3 3l3-3M2 12l3-3m-3 3l3 3M22 12l-3-3m3 3l-3 3";
+
+    public static final String RULER =
+        "M3 7h18v10H3V7zm4 0v4m4-4v3m4-3v4m4-4v3";
+
+    public static final String LASSO =
+        "M6 14c-2-2-2-6 1-8s9-2 12 1 2 7-2 9-7 1-9-1m0 0c-1 2 1 4 3 4";
+
+    public static final String GRADIENT =
+        "M4 4h16v16H4V4zm0 4h16M4 12h16M4 16h16";
+
+    public static final String TILES =
+        "M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z";
+
+    public static final String ONION =
+        "M12 3c4 3 6 6.5 6 10a6 6 0 1 1-12 0c0-3.5 2-7 6-10zm0 4c2.5 2 3.5 4.2 3.5 6.5a3.5 3.5 0 1 1-7 0";
+
+    public static final String NAVIGATOR =
+        "M3 4h18v16H3V4zm10 7h6v7h-6v-7z";
+
+    public static final String CLOCK =
+        "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 4v6l4 2";
+
+    public static final String SCISSORS =
+        "M6 6a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm0 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm2.5-3.5L20 5M8.5 14.5L20 19";
+
+    public static final String COLOR_DROP =
+        "M12 2.5C12 2.5 5 10.5 5 15a7 7 0 0 0 14 0c0-4.5-7-12.5-7-12.5z";
+
+    public static final String ALIGN_CENTER =
+        "M12 3v18M6 8h12M8 16h8";
+
     public static Node create(String svgContent, double size) {
         SVGPath path = new SVGPath();
         path.setContent(svgContent);

@@ -34,6 +34,25 @@ public final class ProjectSerializer {
                 meta.setProperty("layer." + i + ".opacity", String.valueOf(l.getOpacity()));
                 meta.setProperty("layer." + i + ".blend", l.getBlendMode().name());
                 meta.setProperty("layer." + i + ".animRole", l.getAnimRole().name());
+                meta.setProperty("layer." + i + ".pixelateEnabled", String.valueOf(l.isPixelateEnabled()));
+                PixelConfig lpc = l.getPixelConfig();
+                String lp = "layer." + i + ".px.";
+                meta.setProperty(lp + "resMode", lpc.getResolutionMode().name());
+                meta.setProperty(lp + "blockSize", String.valueOf(lpc.getBlockSize()));
+                meta.setProperty(lp + "targetW", String.valueOf(lpc.getTargetWidth()));
+                meta.setProperty(lp + "targetH", String.valueOf(lpc.getTargetHeight()));
+                meta.setProperty(lp + "sampling", lpc.getSamplingMode().name());
+                meta.setProperty(lp + "paletteType", lpc.getPaletteType().name());
+                meta.setProperty(lp + "preset", lpc.getPresetPalette().name());
+                meta.setProperty(lp + "kMeans", String.valueOf(lpc.getKMeansColors()));
+                meta.setProperty(lp + "dither", lpc.getDitherType().name());
+                meta.setProperty(lp + "ditherStrength", String.valueOf(lpc.getDitherStrength()));
+                meta.setProperty(lp + "edge", String.valueOf(lpc.getEdgeEnhance()));
+                meta.setProperty(lp + "outline", String.valueOf(lpc.isOutlineEnabled()));
+                meta.setProperty(lp + "outlineColor", String.format("%06X", lpc.getOutlineColor()));
+                meta.setProperty(lp + "brightness", String.valueOf(lpc.getBrightness()));
+                meta.setProperty(lp + "contrast", String.valueOf(lpc.getContrast()));
+                meta.setProperty(lp + "saturation", String.valueOf(lpc.getSaturation()));
             }
 
             // ImageEditConfig
@@ -128,6 +147,30 @@ public final class ProjectSerializer {
                         try {
                             layer.setAnimRole(ImageLayer.AnimRole.valueOf(meta.getProperty("layer." + i + ".animRole", "FRAME")));
                         } catch (Exception ignored) {}
+                        if (meta.containsKey("layer." + i + ".pixelateEnabled")) {
+                            layer.setPixelateEnabled(Boolean.parseBoolean(meta.getProperty("layer." + i + ".pixelateEnabled", "true")));
+                        }
+                        String lp = "layer." + i + ".px.";
+                        if (meta.containsKey(lp + "blockSize")) {
+                            PixelConfig lpc = new PixelConfig();
+                            try { lpc.setResolutionMode(PixelConfig.ResolutionMode.valueOf(meta.getProperty(lp + "resMode", "BLOCK_SIZE"))); } catch (Exception ignored) {}
+                            lpc.setBlockSize(parseInt(meta.getProperty(lp + "blockSize"), 16));
+                            lpc.setTargetWidth(parseInt(meta.getProperty(lp + "targetW"), 64));
+                            lpc.setTargetHeight(parseInt(meta.getProperty(lp + "targetH"), 64));
+                            try { lpc.setSamplingMode(PixelConfig.SamplingMode.valueOf(meta.getProperty(lp + "sampling", "AREA_AVERAGE"))); } catch (Exception ignored) {}
+                            try { lpc.setPaletteType(PixelConfig.PaletteType.valueOf(meta.getProperty(lp + "paletteType", "PRESET"))); } catch (Exception ignored) {}
+                            try { lpc.setPresetPalette(ColorPalette.Preset.valueOf(meta.getProperty(lp + "preset", "GAMEBOY"))); } catch (Exception ignored) {}
+                            lpc.setKMeansColors(parseInt(meta.getProperty(lp + "kMeans"), 16));
+                            try { lpc.setDitherType(PixelConfig.DitherType.valueOf(meta.getProperty(lp + "dither", "NONE"))); } catch (Exception ignored) {}
+                            lpc.setDitherStrength(parseDouble(meta.getProperty(lp + "ditherStrength"), 1.0));
+                            lpc.setEdgeEnhance(parseDouble(meta.getProperty(lp + "edge"), 0.0));
+                            lpc.setOutlineEnabled(Boolean.parseBoolean(meta.getProperty(lp + "outline", "false")));
+                            lpc.setOutlineColor(parseHex(meta.getProperty(lp + "outlineColor"), 0x111118));
+                            lpc.setBrightness(parseDouble(meta.getProperty(lp + "brightness"), 0.0));
+                            lpc.setContrast(parseDouble(meta.getProperty(lp + "contrast"), 0.0));
+                            lpc.setSaturation(parseDouble(meta.getProperty(lp + "saturation"), 0.0));
+                            layer.setPixelConfig(lpc);
+                        }
                         loadedLayers.add(layer);
                     }
                 }

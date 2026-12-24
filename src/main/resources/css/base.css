@@ -141,9 +141,9 @@
     -fx-background-radius: 6 6 0 0;
     -fx-border-radius: 6 6 0 0;
     -fx-text-fill: -app-text-muted;
-    -fx-font-size: 12px;
+    -fx-font-size: 11.5px;
     -fx-font-weight: bold;
-    -fx-padding: 5 11;
+    -fx-padding: 5 8;
     -fx-cursor: hand;
 }
 
@@ -198,10 +198,11 @@
 
 .top-toolbar .toolbar-button,
 .top-toolbar .toolbar-toggle,
-.top-toolbar .icon-button {
+.top-toolbar .icon-button,
+.top-toolbar .menu-button {
     -fx-min-height: 30;
     -fx-pref-height: 30;
-    -fx-padding: 0 10;
+    -fx-padding: 0 9;
 }
 
 .top-toolbar .icon-button {

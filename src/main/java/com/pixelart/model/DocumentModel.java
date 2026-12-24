@@ -521,13 +521,232 @@ public class DocumentModel {
     }
 
     public void drawShape(String shapeType, int x0, int y0, int x1, int y1, Color color, int strokeWidth, boolean filled) {
+        drawShape(shapeType, x0, y0, x1, y1, color, strokeWidth, filled, false);
+    }
+
+    public void drawShape(String shapeType, int x0, int y0, int x1, int y1, Color color, int strokeWidth, boolean filled, boolean pixelArtMode) {
         ImageLayer active = getActiveLayer();
         if (active == null || active.isLocked()) return;
         Graphics2D g = active.getImage().createGraphics();
-        com.pixelart.processor.ShapeRenderer.drawAwt(g, shapeType, x0, y0, x1, y1, color, strokeWidth, filled);
+        com.pixelart.processor.ShapeRenderer.drawAwt(g, shapeType, x0, y0, x1, y1, color, strokeWidth, filled, pixelArtMode);
         g.dispose();
         active.invalidateThumbnail();
         commitHistory("図形描画: " + com.pixelart.processor.ShapeRenderer.ShapeKind.fromCode(shapeType).getLabel());
+    }
+
+    public void drawBrushStroke(int x0, int y0, int x1, int y1, int rgb, BrushSettings settings, boolean erase, boolean tileWrap) {
+        ImageLayer active = getActiveLayer();
+        if (active == null || active.isLocked()) return;
+        BufferedImage img = active.getImage();
+        BrushEngine.drawStroke(x0, y0, x1, y1, width, height, rgb, settings, erase, tileWrap, (px, py, sr, sg, sb, alpha, isErase) -> {
+            if (selectionMask != null && !selectionMask[py][px]) return;
+            BrushEngine.blendPixelOnImage(img, px, py, sr, sg, sb, alpha, isErase, settings.getBrushType());
+        });
+        active.invalidateThumbnail();
+    }
+
+    public void drawGradientOnActiveLayer(int x0, int y0, int x1, int y1, int rgbStart, int rgbEnd, boolean dither) {
+        ImageLayer active = getActiveLayer();
+        if (active == null || active.isLocked()) return;
+        com.pixelart.processor.EffectsAndColorProcessor.drawGradient(
+            active.getImage(), x0, y0, x1, y1, rgbStart, rgbEnd, dither, selectionMask
+        );
+        active.invalidateThumbnail();
+        commitHistory(dither ? "ディザーグラデーション" : "グラデーション");
+    }
+
+    public boolean applyToActiveLayer(BufferedImage newImg, String historyLabel) {
+        ImageLayer active = getActiveLayer();
+        if (active == null || active.isLocked() || newImg == null) return false;
+        active.setImage(newImg);
+        commitHistory(historyLabel);
+        return true;
+    }
+
+    public boolean moveActiveLayer(int dx, int dy, boolean commit) {
+        if (dx == 0 && dy == 0) return false;
+        ImageLayer active = getActiveLayer();
+        if (active == null || active.isLocked()) return false;
+        BufferedImage moved = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = moved.createGraphics();
+        g.drawImage(active.getImage(), dx, dy, null);
+        g.dispose();
+        active.setImage(moved);
+        if (commit) commitHistory(String.format("レイヤー移動 (%+d, %+d)", dx, dy));
+        return true;
+    }
+
+    public boolean alignActiveLayer(String align) {
+        ImageLayer active = getActiveLayer();
+        if (active == null || active.isLocked()) return false;
+        BufferedImage img = active.getImage();
+        int[] bounds = findOpaqueBounds(img);
+        if (bounds == null) return false;
+        int bx = bounds[0], by = bounds[1], bw = bounds[2], bh = bounds[3];
+        int dx = 0, dy = 0;
+        switch (align) {
+            case "LEFT" -> dx = -bx;
+            case "CENTER_H" -> dx = (width - bw) / 2 - bx;
+            case "RIGHT" -> dx = (width - bw) - bx;
+            case "TOP" -> dy = -by;
+            case "CENTER_V" -> dy = (height - bh) / 2 - by;
+            case "BOTTOM" -> dy = (height - bh) - by;
+            default -> {}
+        }
+        return moveActiveLayer(dx, dy, true);
+    }
+
+    public boolean rotateActiveLayer90(boolean clockwise) {
+        ImageLayer active = getActiveLayer();
+        if (active == null || active.isLocked()) return false;
+        BufferedImage src = active.getImage();
+        BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        g.translate(width / 2.0, height / 2.0);
+        g.rotate(clockwise ? Math.PI / 2.0 : -Math.PI / 2.0);
+        g.drawImage(src, -width / 2, -height / 2, null);
+        g.dispose();
+        active.setImage(out);
+        commitHistory(clockwise ? "レイヤー右90°回転" : "レイヤー左90°回転");
+        return true;
+    }
+
+    public boolean flipActiveLayer(boolean horizontal) {
+        ImageLayer active = getActiveLayer();
+        if (active == null || active.isLocked()) return false;
+        BufferedImage src = active.getImage();
+        BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        if (horizontal) {
+            g.drawImage(src, width, 0, -width, height, null);
+        } else {
+            g.drawImage(src, 0, height, width, -height, null);
+        }
+        g.dispose();
+        active.setImage(out);
+        commitHistory(horizontal ? "レイヤー左右反転" : "レイヤー上下反転");
+        return true;
+    }
+
+    public void selectLasso(List<int[]> polygonPoints) {
+        if (!hasDocument() || polygonPoints == null || polygonPoints.size() < 3) return;
+        java.awt.Polygon poly = new java.awt.Polygon();
+        for (int[] p : polygonPoints) poly.addPoint(p[0], p[1]);
+        boolean[][] mask = new boolean[height][width];
+        boolean any = false;
+        java.awt.Rectangle bb = poly.getBounds();
+        int minX = Math.max(0, bb.x);
+        int minY = Math.max(0, bb.y);
+        int maxX = Math.min(width - 1, bb.x + bb.width);
+        int maxY = Math.min(height - 1, bb.y + bb.height);
+        for (int y = minY; y <= maxY; y++) {
+            for (int x = minX; x <= maxX; x++) {
+                if (poly.contains(x + 0.5, y + 0.5)) {
+                    mask[y][x] = true;
+                    any = true;
+                }
+            }
+        }
+        selectionMask = any ? mask : null;
+    }
+
+    public void selectColorRange(int startX, int startY, int tolerancePct) {
+        if (!hasDocument() || startX < 0 || startX >= width || startY < 0 || startY >= height) return;
+        BufferedImage ref = compositeAllLayers();
+        int[] data = ((DataBufferInt) ref.getRaster().getDataBuffer()).getData();
+        int seed = data[startY * width + startX];
+        double maxDist = (Math.max(0, Math.min(100, tolerancePct)) / 100.0) * 441.673;
+        boolean[][] mask = new boolean[height][width];
+        boolean any = false;
+        for (int y = 0; y < height; y++) {
+            int row = y * width;
+            for (int x = 0; x < width; x++) {
+                if (isArgbWithinTolerance(data[row + x], seed, maxDist)) {
+                    mask[y][x] = true;
+                    any = true;
+                }
+            }
+        }
+        selectionMask = any ? mask : null;
+    }
+
+    public boolean extractSelectionToNewLayer(boolean cut) {
+        ImageLayer active = getActiveLayer();
+        if (active == null || selectionMask == null) return false;
+        if (cut && active.isLocked()) return false;
+        BufferedImage src = active.getImage();
+        BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        int[] s = ((DataBufferInt) src.getRaster().getDataBuffer()).getData();
+        int[] d = ((DataBufferInt) out.getRaster().getDataBuffer()).getData();
+        boolean any = false;
+        for (int y = 0; y < height; y++) {
+            int row = y * width;
+            for (int x = 0; x < width; x++) {
+                if (selectionMask[y][x] && s[row + x] != 0) {
+                    d[row + x] = s[row + x];
+                    if (cut) s[row + x] = 0;
+                    any = true;
+                }
+            }
+        }
+        if (!any) return false;
+        if (cut) active.invalidateThumbnail();
+        ImageLayer nl = new ImageLayer(active.getName() + (cut ? " (切取)" : " (複製)"), out);
+        nl.setPixelateEnabled(active.isPixelateEnabled());
+        nl.setPixelConfig(active.getPixelConfig());
+        int idx = Math.min(layers.size(), activeLayerIndex + 1);
+        layers.add(idx, nl);
+        activeLayerIndex = idx;
+        commitHistory(cut ? "選択範囲を新規レイヤーへ切取" : "選択範囲を新規レイヤーへ複製");
+        return true;
+    }
+
+    public BufferedImage extractSelectionOrActiveImage() {
+        ImageLayer active = getActiveLayer();
+        if (active == null) return null;
+        BufferedImage src = active.getImage();
+        if (selectionMask != null) {
+            BufferedImage masked = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            int[] s = ((DataBufferInt) src.getRaster().getDataBuffer()).getData();
+            int[] d = ((DataBufferInt) masked.getRaster().getDataBuffer()).getData();
+            for (int y = 0; y < height; y++) {
+                int row = y * width;
+                for (int x = 0; x < width; x++) {
+                    if (selectionMask[y][x]) d[row + x] = s[row + x];
+                }
+            }
+            return trimOpaque(masked);
+        }
+        return trimOpaque(src);
+    }
+
+    private static int[] findOpaqueBounds(BufferedImage img) {
+        int w = img.getWidth(), h = img.getHeight();
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        int[] data = ((DataBufferInt) ImageLayer.ensureIntArgb(img).getRaster().getDataBuffer()).getData();
+        for (int y = 0; y < h; y++) {
+            int row = y * w;
+            for (int x = 0; x < w; x++) {
+                if (((data[row + x] >>> 24) & 0xFF) > 0) {
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) return null;
+        return new int[]{minX, minY, maxX - minX + 1, maxY - minY + 1};
+    }
+
+    private static BufferedImage trimOpaque(BufferedImage img) {
+        int[] b = findOpaqueBounds(img);
+        if (b == null) return null;
+        BufferedImage out = new BufferedImage(b[2], b[3], BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        g.drawImage(img, 0, 0, b[2], b[3], b[0], b[1], b[0] + b[2], b[1] + b[3], null);
+        g.dispose();
+        return out;
     }
 
     public void floodFillActiveLayer(int startX, int startY, int fillArgb) {

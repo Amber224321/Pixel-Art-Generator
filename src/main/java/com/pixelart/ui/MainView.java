@@ -45,15 +45,18 @@ public class MainView extends BorderPane {
     private static final String PREF_KEY_LAST_DIR = "last_directory_path";
     private static final String PREF_KEY_THEME = "selected_theme";
     private static final String PREF_KEY_AUTO_FIT = "auto_fit_enabled";
+    private static final String PREF_KEY_RECENT_FILES = "recent_files_list";
 
     private final Stage primaryStage;
     private final DocumentModel documentModel;
     private final ImageEditConfig editConfig;
     private final PixelConfig pixelConfig;
+    private final GuideConfig guideConfig;
     private final BrushSettings penBrushSettings;
     private final BrushSettings eraserBrushSettings;
     private final LayerManager layerManager;
     private final ThemeManager themeManager;
+    private final java.util.List<File> recentFiles = new java.util.ArrayList<>();
 
     private File currentImageFile;
     private File lastDirectory;
@@ -82,6 +85,7 @@ public class MainView extends BorderPane {
         this.documentModel = new DocumentModel();
         this.editConfig = new ImageEditConfig();
         this.pixelConfig = new PixelConfig();
+        this.guideConfig = new GuideConfig();
         this.penBrushSettings = new BrushSettings();
         this.eraserBrushSettings = new BrushSettings();
         this.eraserBrushSettings.setSize(8);
@@ -105,10 +109,13 @@ public class MainView extends BorderPane {
 
     private void initUI() {
         // --- 1. 上部 統合リボンタブUI（左端「移動」常時固定・左ツールバー廃止） ---
-        ribbonBarView = new RibbonBarView();
+        ribbonBarView = new RibbonBarView(guideConfig);
         ribbonBarView.setOnOpenFile(this::openFileChooser);
+        ribbonBarView.setOnOpenRecentFile(this::loadImageFile);
         ribbonBarView.setOnExportPngScaled(this::exportPng);
         ribbonBarView.setOnExportFormat(this::exportOtherFormat);
+        ribbonBarView.setOnExportSequencePng(this::exportSequencePng);
+        ribbonBarView.setOnExportFramedPng(this::exportFramedPng);
         ribbonBarView.setOnOpenProject(this::openProjectFile);
         ribbonBarView.setOnSaveProject(this::saveProjectFile);
         ribbonBarView.setOnOpenBatch(this::openBatchDialog);
@@ -124,6 +131,19 @@ public class MainView extends BorderPane {
 
         ribbonBarView.setOnToolSelected(this::setActiveTool);
         ribbonBarView.setOnWandToleranceChanged(t -> canvasView.setWandTolerance(t));
+        ribbonBarView.setOnExtractSelectionToLayer(cut -> {
+            if (documentModel.extractSelectionToNewLayer(cut)) {
+                dirtyComposite = true;
+                dirtyEdit = true;
+                inspectorView.getLayerPanel().refresh();
+                syncActiveLayerUI();
+                syncHistoryAndUndoUI();
+                runRenderPipeline(false);
+                statusBarView.setStatus(cut ? "選択範囲を新規レイヤーへ切り取りました" : "選択範囲を新規レイヤーへ複製しました");
+            } else {
+                statusBarView.setStatus("選択範囲がありません（またはレイヤーがロック中です）");
+            }
+        });
         ribbonBarView.setOnDeleteSelection(this::deleteSelection);
         ribbonBarView.setOnInvertSelection(this::invertSelection);
         ribbonBarView.setOnClearSelection(this::clearSelection);
@@ -135,6 +155,55 @@ public class MainView extends BorderPane {
             canvasView.clearPendingCropRect();
             statusBarView.setStatus("切り抜きをキャンセルしました");
         });
+
+        ribbonBarView.setOnNudgeLayer((dx, dy) -> {
+            ImageLayer active = documentModel.getActiveLayer();
+            int step = (active != null && active.isPixelateEnabled()) ? Math.max(1, active.getPixelConfig().getBlockSize()) : 1;
+            if (documentModel.moveActiveLayer(dx * step, dy * step, true)) {
+                dirtyComposite = true;
+                dirtyEdit = true;
+                inspectorView.getLayerPanel().refresh();
+                syncHistoryAndUndoUI();
+                runRenderPipeline(false);
+                statusBarView.setStatus(String.format("レイヤーを (%+d, %+d) 移動しました", dx * step, dy * step));
+            }
+        });
+        ribbonBarView.setOnAlignLayer(align -> {
+            if (documentModel.alignActiveLayer(align)) {
+                dirtyComposite = true;
+                dirtyEdit = true;
+                inspectorView.getLayerPanel().refresh();
+                syncHistoryAndUndoUI();
+                runRenderPipeline(false);
+                statusBarView.setStatus("レイヤーを整列しました");
+            }
+        });
+        ribbonBarView.setOnRotateLayer90(cw -> {
+            if (documentModel.rotateActiveLayer90(cw)) {
+                dirtyComposite = true;
+                dirtyEdit = true;
+                inspectorView.getLayerPanel().refresh();
+                syncHistoryAndUndoUI();
+                runRenderPipeline(false);
+                statusBarView.setStatus(cw ? "選択レイヤーを右90°回転しました" : "選択レイヤーを左90°回転しました");
+            }
+        });
+        ribbonBarView.setOnFlipLayer(horiz -> {
+            if (documentModel.flipActiveLayer(horiz)) {
+                dirtyComposite = true;
+                dirtyEdit = true;
+                inspectorView.getLayerPanel().refresh();
+                syncHistoryAndUndoUI();
+                runRenderPipeline(false);
+                statusBarView.setStatus(horiz ? "選択レイヤーを左右反転しました" : "選択レイヤーを上下反転しました");
+            }
+        });
+
+        ribbonBarView.setOnApplyEffect(this::applyEffectToActiveLayer);
+        ribbonBarView.setOnReplaceColor(this::replaceColorOnActiveLayer);
+        ribbonBarView.setOnExtractPalette(this::extractPaletteFromCurrentImage);
+        ribbonBarView.setOnApplyGradientMap(this::applyGradientMapToActiveLayer);
+        ribbonBarView.setOnGuideConfigChanged(() -> canvasView.redraw());
 
         ribbonBarView.setOnDisplayModeChanged(this::setDisplayMode);
         ribbonBarView.setOnGridToggled(this::setGridVisible);
@@ -151,6 +220,7 @@ public class MainView extends BorderPane {
 
         // --- 2. 中央キャンバス（左バー・直上オプションバー廃止で広々表示） ---
         canvasView = new CanvasView(layerManager, documentModel);
+        canvasView.setGuideConfig(guideConfig);
         canvasView.setBrushSettings(penBrushSettings, eraserBrushSettings);
         canvasView.setDrawColor(ribbonBarView.getDrawColor());
         canvasView.setOnOpenFileRequest(this::openFileChooser);
@@ -224,11 +294,19 @@ public class MainView extends BorderPane {
         inspectorView.getPenPanel().setOnShapeStrokeWidthChanged(sz -> canvasView.setBrushSize(sz));
         inspectorView.getPenPanel().setOnShapeTypeChanged(t -> canvasView.setShapeType(t));
         inspectorView.getPenPanel().setOnShapeFilledChanged(f -> canvasView.setShapeFilled(f));
+        inspectorView.getPenPanel().setOnShapePixelArtChanged(p -> canvasView.setShapePixelArtMode(p));
         inspectorView.getPenPanel().setOnCreateTextStampRequest(() -> openTextStampDialog(null));
+        inspectorView.getPenPanel().setOnRegisterImageStampRequest(this::registerImageStampFromCurrent);
+        inspectorView.getPenPanel().setOnExportStampPng(this::exportStampPng);
         inspectorView.getPenPanel().setOnSelectTextStamp(this::beginStampPlacement);
         inspectorView.getPenPanel().setOnEditTextStamp(this::openTextStampDialog);
         inspectorView.getPenPanel().setDrawColor(ribbonBarView.getDrawColor());
         inspectorView.getPenPanel().syncSelectedTool(activeTool);
+
+        canvasView.setGradientSuppliers(
+            () -> inspectorView.getPenPanel().getGradientEndColor(),
+            () -> inspectorView.getPenPanel().isGradientDither()
+        );
 
         inspectorView.getLayerPanel().setOnLayersChanged(() -> {
             dirtyComposite = true;
@@ -292,10 +370,13 @@ public class MainView extends BorderPane {
     private void setActiveTool(RetouchToolbarView.ToolMode mode) {
         activeTool = mode;
         ribbonBarView.syncSelectedTool(mode);
-        if (mode == RetouchToolbarView.ToolMode.SELECT_RECT || mode == RetouchToolbarView.ToolMode.MAGIC_WAND) {
+        if (mode == RetouchToolbarView.ToolMode.SELECT_RECT || mode == RetouchToolbarView.ToolMode.LASSO_SELECT
+            || mode == RetouchToolbarView.ToolMode.MAGIC_WAND || mode == RetouchToolbarView.ToolMode.COLOR_SELECT) {
             ribbonBarView.switchTab(RibbonBarView.RibbonTab.SELECT);
         } else if (mode == RetouchToolbarView.ToolMode.CROP) {
             ribbonBarView.switchTab(RibbonBarView.RibbonTab.CROP);
+        } else if (mode == RetouchToolbarView.ToolMode.MOVE_LAYER) {
+            ribbonBarView.switchTab(RibbonBarView.RibbonTab.TRANSFORM);
         }
         if (inspectorView != null) {
             if (mode != RetouchToolbarView.ToolMode.TEXT) {
@@ -361,15 +442,24 @@ public class MainView extends BorderPane {
 
             switch (code) {
                 case V -> { setActiveTool(RetouchToolbarView.ToolMode.PAN); event.consume(); }
+                case L -> { setActiveTool(RetouchToolbarView.ToolMode.MOVE_LAYER); event.consume(); }
                 case C -> { setActiveTool(RetouchToolbarView.ToolMode.CROP); event.consume(); }
                 case M -> { setActiveTool(RetouchToolbarView.ToolMode.SELECT_RECT); event.consume(); }
                 case W -> { setActiveTool(RetouchToolbarView.ToolMode.MAGIC_WAND); event.consume(); }
                 case B -> { setActiveTool(RetouchToolbarView.ToolMode.PEN); inspectorView.selectPenTab(); event.consume(); }
                 case E -> { setActiveTool(RetouchToolbarView.ToolMode.ERASER); inspectorView.selectPenTab(); event.consume(); }
                 case F -> { setActiveTool(RetouchToolbarView.ToolMode.BUCKET); inspectorView.selectPenTab(); event.consume(); }
+                case G -> { setActiveTool(RetouchToolbarView.ToolMode.GRADIENT); inspectorView.selectPenTab(); event.consume(); }
                 case I -> { setActiveTool(RetouchToolbarView.ToolMode.EYEDROPPER); inspectorView.selectPenTab(); event.consume(); }
                 case U -> { setActiveTool(RetouchToolbarView.ToolMode.SHAPE); inspectorView.selectPenTab(); event.consume(); }
                 case T -> { setActiveTool(RetouchToolbarView.ToolMode.TEXT); inspectorView.selectPenTab(); event.consume(); }
+                case R -> {
+                    if (canvasView.hasPendingStamp()) {
+                        canvasView.rotatePendingStamp90();
+                        statusBarView.setStatus("スタンプ角度: " + canvasView.getStampRotationDeg() + "°");
+                        event.consume();
+                    }
+                }
                 case OPEN_BRACKET -> {
                     if (activeTool == RetouchToolbarView.ToolMode.PEN || activeTool == RetouchToolbarView.ToolMode.ERASER) {
                         inspectorView.getPenPanel().adjustActiveBrushSize(-1);
@@ -523,7 +613,10 @@ public class MainView extends BorderPane {
     private void placeTextStamp(TextStamp stamp, int dispX, int dispY, int docX, int docY) {
         if (stamp == null || stamp.getImage() == null || !documentModel.hasDocument()) return;
 
+        BufferedImage stampImg = rotateImage90(stamp.getImage(), canvasView.getStampRotationDeg());
+        double sFactor = canvasView.getStampScale();
         boolean pixelateOn = editConfig.isPixelateEnabled();
+
         if (stamp.isPixelMode()) {
             boolean asNewLayer = inspectorView.getPenPanel().isPixelStampAsNewLayer();
             if (!asNewLayer) {
@@ -538,38 +631,266 @@ public class MainView extends BorderPane {
                 ? (documentModel.getWidth() / (double) disp.getWidth()) : 1.0;
             double scaleY = (pixelateOn && disp != null && disp.getHeight() > 0)
                 ? (documentModel.getHeight() / (double) disp.getHeight()) : 1.0;
-            int drawW = Math.max(1, (int) Math.round(stamp.getImage().getWidth() * scaleX));
-            int drawH = Math.max(1, (int) Math.round(stamp.getImage().getHeight() * scaleY));
+            int drawW = Math.max(1, (int) Math.round(stampImg.getWidth() * scaleX * sFactor));
+            int drawH = Math.max(1, (int) Math.round(stampImg.getHeight() * scaleY * sFactor));
             int alignedCenterX = pixelateOn ? (int) Math.round((dispX + 0.5) * scaleX) : docX;
             int alignedCenterY = pixelateOn ? (int) Math.round((dispY + 0.5) * scaleY) : docY;
 
-            // 直描き・新規レイヤーともに DocumentModel のレイヤー本体へ書き込むことで、
-            // 別レイヤーの表示切替や再変換でも消えないようにする
-            documentModel.applyStamp(stamp.getImage(), alignedCenterX, alignedCenterY, drawW, drawH,
+            documentModel.applyStamp(stampImg, alignedCenterX, alignedCenterY, drawW, drawH,
                 stamp.getDisplayLabel(), asNewLayer, true);
             dirtyComposite = true;
             dirtyEdit = true;
             inspectorView.getLayerPanel().refresh();
+            syncActiveLayerUI();
             syncHistoryAndUndoUI();
             runRenderPipeline(false);
         } else {
-            // 通常テキスト（非ピクセル）は常に新規レイヤーとして上に追加
+            int drawW = Math.max(1, (int) Math.round(stampImg.getWidth() * sFactor));
+            int drawH = Math.max(1, (int) Math.round(stampImg.getHeight() * sFactor));
             documentModel.applyStamp(
-                stamp.getImage(), docX, docY,
-                stamp.getImage().getWidth(), stamp.getImage().getHeight(),
+                stampImg, docX, docY, drawW, drawH,
                 stamp.getDisplayLabel(), true, false
             );
             dirtyComposite = true;
             dirtyEdit = true;
             inspectorView.getLayerPanel().refresh();
+            syncActiveLayerUI();
             syncHistoryAndUndoUI();
             runRenderPipeline(false);
         }
 
-        // 貼り付け完了後、選択解除して履歴順を最新へ更新
         inspectorView.getPenPanel().setSelectedStamp(null);
         inspectorView.getPenPanel().addOrUpdateStamp(stamp);
         statusBarView.setStatus("スタンプ「" + stamp.getDisplayLabel() + "」をキャンバスに書き込みました");
+    }
+
+    private static BufferedImage rotateImage90(BufferedImage src, int deg) {
+        int turns = Math.floorMod(deg / 90, 4);
+        if (turns == 0) return src;
+        int w = src.getWidth(), h = src.getHeight();
+        int nw = (turns % 2 == 1) ? h : w;
+        int nh = (turns % 2 == 1) ? w : h;
+        BufferedImage out = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        g.translate(nw / 2.0, nh / 2.0);
+        g.rotate(Math.toRadians(turns * 90.0));
+        g.drawImage(src, -w / 2, -h / 2, null);
+        g.dispose();
+        return out;
+    }
+
+    private void registerImageStampFromCurrent() {
+        if (!documentModel.hasDocument()) {
+            statusBarView.setStatus("先に画像を読み込んでください");
+            return;
+        }
+        BufferedImage extracted = documentModel.extractSelectionOrActiveImage();
+        if (extracted == null) {
+            statusBarView.setStatus("登録できる画像データがありません");
+            return;
+        }
+        ImageLayer active = documentModel.getActiveLayer();
+        boolean isPix = active != null && active.isPixelateEnabled();
+        String label = (active != null ? active.getName() : "画像スタンプ");
+        TextStamp stamp = new TextStamp(
+            label, isPix, extracted,
+            "MS Gothic", 16, true, java.awt.Color.WHITE, java.awt.Color.BLACK, 0, false, 120, true
+        );
+        inspectorView.getPenPanel().addOrUpdateStamp(stamp);
+        statusBarView.setStatus("「" + stamp.getDisplayLabel() + "」を画像スタンプとして登録しました");
+    }
+
+    private void exportStampPng(TextStamp stamp) {
+        if (stamp == null || stamp.getImage() == null) return;
+        FileChooser fc = new FileChooser();
+        fc.setTitle("スタンプをPNG保存");
+        if (lastDirectory != null && lastDirectory.exists()) fc.setInitialDirectory(lastDirectory);
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("PNG 画像 (*.png)", "*.png"));
+        fc.setInitialFileName("stamp_" + stamp.getDisplayLabel().replaceAll("[\\\\/:*?\"<>|]", "_") + ".png");
+        File out = fc.showSaveDialog(primaryStage);
+        if (out != null) {
+            try {
+                ImageIO.write(stamp.getImage(), "png", out);
+                lastDirectory = out.getParentFile();
+                statusBarView.setStatus("スタンプをPNG保存しました: " + out.getName());
+            } catch (IOException e) {
+                statusBarView.setStatus("スタンプ保存エラー: " + e.getMessage());
+            }
+        }
+    }
+
+    private void applyEffectToActiveLayer(String effectCode) {
+        ImageLayer active = documentModel.getActiveLayer();
+        if (active == null || active.isLocked()) {
+            statusBarView.setStatus("エフェクトを適用できるレイヤーがありません（ロックを確認してください）");
+            return;
+        }
+        BufferedImage src = active.getImage();
+        javafx.scene.paint.Color dc = ribbonBarView.getDrawColor();
+        java.awt.Color awtDc = new java.awt.Color((float) dc.getRed(), (float) dc.getGreen(), (float) dc.getBlue());
+        BufferedImage result = switch (effectCode) {
+            case "CRT" -> com.pixelart.processor.EffectsAndColorProcessor.applyCrtScanlines(src);
+            case "BLOOM" -> com.pixelart.processor.EffectsAndColorProcessor.applyBloom(src);
+            case "GRAIN" -> com.pixelart.processor.EffectsAndColorProcessor.applyGrain(src);
+            case "CHROMA" -> com.pixelart.processor.EffectsAndColorProcessor.applyChromaticAberration(src);
+            case "GLOW" -> com.pixelart.processor.EffectsAndColorProcessor.applyEdgeGlow(src, awtDc);
+            case "PAPER" -> com.pixelart.processor.EffectsAndColorProcessor.applyPaperTexture(src);
+            case "SHADOW" -> com.pixelart.processor.EffectsAndColorProcessor.applyDropShadow(src);
+            default -> null;
+        };
+        if (result != null && documentModel.applyToActiveLayer(result, "エフェクト: " + effectCode)) {
+            dirtyComposite = true;
+            dirtyEdit = true;
+            inspectorView.getLayerPanel().refresh();
+            syncHistoryAndUndoUI();
+            runRenderPipeline(false);
+            statusBarView.setStatus("エフェクト (" + effectCode + ") を選択レイヤーに適用しました");
+        }
+    }
+
+    private void replaceColorOnActiveLayer(javafx.scene.paint.Color from, javafx.scene.paint.Color to, int tol) {
+        ImageLayer active = documentModel.getActiveLayer();
+        if (active == null || active.isLocked() || from == null || to == null) {
+            statusBarView.setStatus("色置換できるレイヤーがありません");
+            return;
+        }
+        int fRgb = ((int) Math.round(from.getRed() * 255) << 16) | ((int) Math.round(from.getGreen() * 255) << 8) | (int) Math.round(from.getBlue() * 255);
+        int tRgb = ((int) Math.round(to.getRed() * 255) << 16) | ((int) Math.round(to.getGreen() * 255) << 8) | (int) Math.round(to.getBlue() * 255);
+        BufferedImage out = com.pixelart.processor.EffectsAndColorProcessor.replaceColor(active.getImage(), fRgb, tRgb, tol);
+        if (documentModel.applyToActiveLayer(out, "カラー置換")) {
+            dirtyComposite = true;
+            dirtyEdit = true;
+            inspectorView.getLayerPanel().refresh();
+            syncHistoryAndUndoUI();
+            runRenderPipeline(false);
+            statusBarView.setStatus("選択レイヤーの指定色を置換しました");
+        }
+    }
+
+    private void extractPaletteFromCurrentImage() {
+        BufferedImage src = layerManager.getCompositedImage();
+        if (src == null) {
+            statusBarView.setStatus("先に画像を読み込んでください");
+            return;
+        }
+        java.util.List<Integer> pal = com.pixelart.processor.EffectsAndColorProcessor.extractPalette(src, 16);
+        if (pal.isEmpty()) return;
+        ImageLayer active = documentModel.getActiveLayer();
+        if (active != null) {
+            active.getPixelConfig().setCustomPaletteColors(pal);
+            active.getPixelConfig().setPaletteType(PixelConfig.PaletteType.CUSTOM);
+            active.invalidatePixelCache();
+        }
+        pixelConfig.setCustomPaletteColors(pal);
+        pixelConfig.setPaletteType(PixelConfig.PaletteType.CUSTOM);
+        syncActiveLayerUI();
+        inspectorView.selectPixelTab();
+        runRenderPipeline(false);
+        statusBarView.setStatus("画像から " + pal.size() + " 色のパレットを自動抽出し、カスタムパレットへ登録しました");
+    }
+
+    private void applyGradientMapToActiveLayer(javafx.scene.paint.Color dark, javafx.scene.paint.Color light) {
+        ImageLayer active = documentModel.getActiveLayer();
+        if (active == null || active.isLocked() || dark == null || light == null) {
+            statusBarView.setStatus("グラデーションマップを適用できるレイヤーがありません");
+            return;
+        }
+        int dRgb = ((int) Math.round(dark.getRed() * 255) << 16) | ((int) Math.round(dark.getGreen() * 255) << 8) | (int) Math.round(dark.getBlue() * 255);
+        int lRgb = ((int) Math.round(light.getRed() * 255) << 16) | ((int) Math.round(light.getGreen() * 255) << 8) | (int) Math.round(light.getBlue() * 255);
+        BufferedImage out = com.pixelart.processor.EffectsAndColorProcessor.applyGradientMap(active.getImage(), dRgb, lRgb);
+        if (documentModel.applyToActiveLayer(out, "グラデーションマップ")) {
+            dirtyComposite = true;
+            dirtyEdit = true;
+            inspectorView.getLayerPanel().refresh();
+            syncHistoryAndUndoUI();
+            runRenderPipeline(false);
+            statusBarView.setStatus("選択レイヤーにグラデーションマップを適用しました");
+        }
+    }
+
+    private void exportSequencePng() {
+        if (!documentModel.hasDocument()) { statusBarView.setStatus("保存エラー: 画像がありません"); return; }
+        javafx.stage.DirectoryChooser dc = new javafx.stage.DirectoryChooser();
+        dc.setTitle("連番PNGの出力先フォルダを選択");
+        if (lastDirectory != null && lastDirectory.exists()) dc.setInitialDirectory(lastDirectory);
+        File dir = dc.showDialog(primaryStage);
+        if (dir == null) return;
+        try {
+            java.util.List<ImageLayer> layers = documentModel.getLayers();
+            String base = getBaseFileName();
+            for (int i = 0; i < layers.size(); i++) {
+                ImageLayer l = layers.get(i);
+                BufferedImage img = l.isPixelateEnabled()
+                    ? PixelConverter.convert(l.getImage(), l.getPixelConfig())
+                    : l.getImage();
+                File out = new File(dir, String.format("%s_%03d.png", base, i + 1));
+                ImageIO.write(img, "png", out);
+            }
+            lastDirectory = dir;
+            statusBarView.setStatus(layers.size() + " 枚の連番PNGを書き出しました: " + dir.getName());
+        } catch (IOException e) {
+            statusBarView.setStatus("連番PNG書き出しエラー: " + e.getMessage());
+        }
+    }
+
+    private void exportFramedPng() {
+        BufferedImage composited = layerManager.getCompositedImage();
+        if (composited == null) { statusBarView.setStatus("保存エラー: 画像がありません"); return; }
+        FileChooser fc = new FileChooser();
+        fc.setTitle("SNS向けフレーム付きPNG保存");
+        if (lastDirectory != null && lastDirectory.exists()) fc.setInitialDirectory(lastDirectory);
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("PNG 画像 (*.png)", "*.png"));
+        fc.setInitialFileName(getBaseFileName() + "_framed.png");
+        File out = fc.showSaveDialog(primaryStage);
+        if (out == null) return;
+        try {
+            int scale = Math.max(1, 1080 / Math.max(1, Math.max(composited.getWidth(), composited.getHeight())));
+            int iw = composited.getWidth() * scale;
+            int ih = composited.getHeight() * scale;
+            int pad = Math.max(48, Math.min(iw, ih) / 10);
+            BufferedImage framed = new BufferedImage(iw + pad * 2, ih + pad * 2, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = framed.createGraphics();
+            g.setColor(new java.awt.Color(24, 28, 38));
+            g.fillRect(0, 0, framed.getWidth(), framed.getHeight());
+            g.setColor(new java.awt.Color(0, 0, 0, 110));
+            g.fillRect(pad + 8, pad + 8, iw, ih);
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(composited, pad, pad, iw, ih, null);
+            g.setColor(new java.awt.Color(255, 255, 255, 180));
+            g.drawRect(pad - 1, pad - 1, iw + 1, ih + 1);
+            g.dispose();
+            ImageIO.write(framed, "png", out);
+            lastDirectory = out.getParentFile();
+            statusBarView.setStatus("フレーム付きPNGを保存しました: " + out.getName());
+        } catch (IOException e) {
+            statusBarView.setStatus("保存エラー: " + e.getMessage());
+        }
+    }
+
+    private void addRecentFile(File file) {
+        if (file == null || !file.exists()) return;
+        recentFiles.removeIf(f -> f.getAbsolutePath().equalsIgnoreCase(file.getAbsolutePath()));
+        recentFiles.add(0, file);
+        while (recentFiles.size() > 8) recentFiles.remove(recentFiles.size() - 1);
+        ribbonBarView.updateRecentFiles(recentFiles);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < recentFiles.size(); i++) {
+            if (i > 0) sb.append("|");
+            sb.append(recentFiles.get(i).getAbsolutePath());
+        }
+        prefs.put(PREF_KEY_RECENT_FILES, sb.toString());
+    }
+
+    private void loadRecentFiles() {
+        recentFiles.clear();
+        String saved = prefs.get(PREF_KEY_RECENT_FILES, "");
+        if (!saved.isBlank()) {
+            for (String path : saved.split("\\|")) {
+                File f = new File(path);
+                if (f.exists() && f.isFile()) recentFiles.add(f);
+            }
+        }
+        ribbonBarView.updateRecentFiles(recentFiles);
     }
 
     private void openResizeDialog() {
@@ -814,7 +1135,6 @@ public class MainView extends BorderPane {
         if (file != null) {
             try {
                 ProjectSerializer.load(file, documentModel, editConfig, pixelConfig);
-                applyDefaultPixelConfigToAllLayers();
                 lastDirectory = file.getParentFile();
                 inspectorView.getImageEditPanel().syncFromConfig();
                 inspectorView.getLayerPanel().refresh();
@@ -944,7 +1264,6 @@ public class MainView extends BorderPane {
                 if (f.getName().toLowerCase().endsWith(".pag")) {
                     try {
                         ProjectSerializer.load(f, documentModel, editConfig, pixelConfig);
-                        applyDefaultPixelConfigToAllLayers();
                         inspectorView.getImageEditPanel().syncFromConfig();
                         inspectorView.getLayerPanel().refresh();
                         syncActiveLayerUI();
@@ -1002,7 +1321,8 @@ public class MainView extends BorderPane {
         inspectorView.getPixelControlPanel().setAutoApplySelected(SettingsPersistence.getSavedAutoApply());
         inspectorView.selectTabIndex(SettingsPersistence.getSavedTabIndex());
 
-        // 3. 前回ディレクトリ・最終ファイル復元
+        // 3. 前回ディレクトリ・最終ファイル・最近使ったファイル復元
+        loadRecentFiles();
         String lastDirPath = prefs.get(PREF_KEY_LAST_DIR, null);
         if (lastDirPath != null) {
             File dir = new File(lastDirPath);
@@ -1065,6 +1385,7 @@ public class MainView extends BorderPane {
             }
             this.currentImageFile = file;
             this.lastDirectory = file.getParentFile();
+            addRecentFile(file);
             prefs.put(PREF_KEY_LAST_FILE, file.getAbsolutePath());
             if (file.getParentFile() != null) prefs.put(PREF_KEY_LAST_DIR, file.getParentFile().getAbsolutePath());
 

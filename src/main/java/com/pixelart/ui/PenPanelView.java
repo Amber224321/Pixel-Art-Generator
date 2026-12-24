@@ -1,6 +1,7 @@
 package com.pixelart.ui;
 
 import com.pixelart.model.BrushSettings;
+import com.pixelart.model.StampStore;
 import com.pixelart.model.TextStamp;
 import com.pixelart.processor.ShapeRenderer;
 import javafx.geometry.Insets;
@@ -38,10 +39,18 @@ public class PenPanelView extends ScrollPane {
     private final VBox penBrushCard;
     private final VBox eraserBrushCard;
     private final VBox bucketCard;
+    private final VBox gradientCard;
     private final VBox eyedropperCard;
     private final VBox shapeCard;
     private final VBox textStampCard;
     private final VBox emptyGuideCard;
+
+    // グラデーション設定
+    private final ColorPicker gradientEndPicker;
+    private final CheckBox gradientDitherCheck;
+
+    // 図形ドット絵モード
+    private final CheckBox shapePixelArtCheck;
 
     // 描画色
     private final ColorPicker colorPicker;
@@ -73,7 +82,10 @@ public class PenPanelView extends ScrollPane {
     private IntConsumer onShapeStrokeWidthChanged;
     private Consumer<String> onShapeTypeChanged;
     private Consumer<Boolean> onShapeFilledChanged;
+    private Consumer<Boolean> onShapePixelArtChanged;
     private Runnable onCreateTextStampRequest;
+    private Runnable onRegisterImageStampRequest;
+    private Consumer<TextStamp> onExportStampPng;
     private Consumer<TextStamp> onSelectTextStamp;
     private Consumer<TextStamp> onEditTextStamp;
 
@@ -108,13 +120,27 @@ public class PenPanelView extends ScrollPane {
         addToolButton(grid, 1, 0, RetouchToolbarView.ToolMode.ERASER, Icons.ERASER, "消しゴム", "消しゴム (E)\nクリック/ドラッグで透明化");
         addToolButton(grid, 2, 0, RetouchToolbarView.ToolMode.BUCKET, Icons.BUCKET, "塗りつぶし", "塗りつぶし (F)\n近似色領域を一括塗りつぶし");
         addToolButton(grid, 0, 1, RetouchToolbarView.ToolMode.EYEDROPPER, Icons.EYEDROPPER, "スポイト", "スポイト (I)\nキャンバスから描画色を取得");
-        addToolButton(grid, 1, 1, RetouchToolbarView.ToolMode.SHAPE, Icons.SHAPE, "図形", "図形ツール (U)\n直線 / 矩形 / 円を描画");
-        addToolButton(grid, 2, 1, RetouchToolbarView.ToolMode.TEXT, Icons.TEXT, "文字", "テキストスタンプ (T)\n専用ウィンドウでドット文字 / 通常文字を作成して貼付");
+        addToolButton(grid, 1, 1, RetouchToolbarView.ToolMode.SHAPE, Icons.SHAPE, "図形", "図形ツール (U)\n全18種類の図形を描画（Shiftで正円・正方形）");
+        addToolButton(grid, 2, 1, RetouchToolbarView.ToolMode.TEXT, Icons.TEXT, "文字", "テキスト・画像スタンプ (T)\n専用ウィンドウで作成して貼付");
+
+        ToggleButton gradBtn = new ToggleButton("グラデーション (G)");
+        gradBtn.setGraphic(Icons.create(Icons.GRADIENT, 14));
+        gradBtn.setMaxWidth(Double.MAX_VALUE);
+        gradBtn.setPrefHeight(34);
+        gradBtn.setToggleGroup(toolGroup);
+        gradBtn.getStyleClass().add("pen-tool-btn");
+        gradBtn.setTooltip(new Tooltip("グラデーション描画 (G)\n通常またはドット絵向けディザーグラデーション"));
+        gradBtn.setOnAction(e -> {
+            if (syncingTool) return;
+            if (!gradBtn.isSelected()) { gradBtn.setSelected(true); return; }
+            if (onToolChanged != null) onToolChanged.accept(RetouchToolbarView.ToolMode.GRADIENT);
+        });
+        toolButtons.put(RetouchToolbarView.ToolMode.GRADIENT, gradBtn);
 
         hintLabel = new Label("描画ツールを選択すると設定が表示されます");
         hintLabel.getStyleClass().add("hint-label");
         hintLabel.setWrapText(true);
-        toolCard.getChildren().addAll(grid, hintLabel);
+        toolCard.getChildren().addAll(grid, gradBtn, hintLabel);
 
         // --- 2. 描画色（色を使うツールのみ表示） ---
         colorCard = createCard("描画色", null);
@@ -195,6 +221,24 @@ public class PenPanelView extends ScrollPane {
         rangeSeg.getStyleClass().add("segmented-control");
         bucketCard.getChildren().addAll(tolCtrl, rangeLbl, rangeSeg);
 
+        // --- 3C2. グラデーション設定 ---
+        gradientCard = createCard("グラデーション設定", null);
+        HBox gradEndRow = new HBox(8);
+        gradEndRow.setAlignment(Pos.CENTER_LEFT);
+        Label gradEndLbl = new Label("終点色:");
+        gradEndLbl.getStyleClass().add("field-label");
+        gradEndLbl.setMinWidth(Region.USE_PREF_SIZE);
+        gradientEndPicker = new ColorPicker(Color.web("#38BDF8"));
+        gradientEndPicker.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(gradientEndPicker, Priority.ALWAYS);
+        gradEndRow.getChildren().addAll(gradEndLbl, gradientEndPicker);
+        gradientDitherCheck = new CheckBox("ドット絵向けディザーグラデーション");
+        gradientDitherCheck.setSelected(true);
+        Label gradHint = new Label("始点色は上の「描画色」を使用します。キャンバスをドラッグして方向を指定してください。");
+        gradHint.getStyleClass().add("hint-label");
+        gradHint.setWrapText(true);
+        gradientCard.getChildren().addAll(gradEndRow, gradientDitherCheck, gradHint);
+
         // --- 3D. スポイト設定 ---
         eyedropperCard = createCard("スポイト設定", null);
         eyedropperAutoReturnCheck = new CheckBox("色を取得したら自動でペンに戻る");
@@ -241,13 +285,21 @@ public class PenPanelView extends ScrollPane {
         fillCheck.setOnAction(e -> {
             if (onShapeFilledChanged != null) onShapeFilledChanged.accept(fillCheck.isSelected());
         });
+        shapePixelArtCheck = new CheckBox("ドット絵モード（アンチエイリアスOFF）");
+        shapePixelArtCheck.setSelected(true);
+        shapePixelArtCheck.setOnAction(e -> {
+            if (onShapePixelArtChanged != null) onShapePixelArtChanged.accept(shapePixelArtCheck.isSelected());
+        });
+        Label shiftHint = new Label("※ Shiftキーを押しながらドラッグで正方形・正円・45°直線");
+        shiftHint.getStyleClass().add("hint-label");
+        shiftHint.setWrapText(true);
         NumericSliderControl swCtrl = NumericSliderControl.forInt("線幅", 1, 32, 4, 4, "px", v -> {
             if (onShapeStrokeWidthChanged != null) onShapeStrokeWidthChanged.accept((int) Math.round(v));
         });
-        shapeCard.getChildren().addAll(sLbl, shapeGrid, fillCheck, swCtrl);
+        shapeCard.getChildren().addAll(sLbl, shapeGrid, fillCheck, shapePixelArtCheck, swCtrl, shiftHint);
 
-        // --- 3F. テキストスタンプ設定 & 保存一覧 ---
-        textStampCard = createCard("テキストスタンプ", null);
+        // --- 3F. テキスト＆画像スタンプ設定 & 保存一覧 ---
+        textStampCard = createCard("テキスト / 画像スタンプ", null);
 
         Button createStampBtn = new Button("テキストスタンプを作成...");
         createStampBtn.setGraphic(Icons.create(Icons.PLUS, 14));
@@ -255,6 +307,15 @@ public class PenPanelView extends ScrollPane {
         createStampBtn.setMaxWidth(Double.MAX_VALUE);
         createStampBtn.setOnAction(e -> {
             if (onCreateTextStampRequest != null) onCreateTextStampRequest.run();
+        });
+
+        Button regImgStampBtn = new Button("選択/レイヤーを画像スタンプ登録");
+        regImgStampBtn.setGraphic(Icons.create(Icons.IMAGE_UPLOAD, 14));
+        regImgStampBtn.getStyleClass().add("toolbar-button");
+        regImgStampBtn.setMaxWidth(Double.MAX_VALUE);
+        regImgStampBtn.setTooltip(new Tooltip("現在の選択範囲（未選択時はアクティブレイヤー）をスタンプ一覧に登録します"));
+        regImgStampBtn.setOnAction(e -> {
+            if (onRegisterImageStampRequest != null) onRegisterImageStampRequest.run();
         });
 
         Label destLbl = new Label("ドット文字スタンプの貼り付け先");
@@ -293,20 +354,26 @@ public class PenPanelView extends ScrollPane {
         listHeader.getChildren().addAll(listTitle, sp, stampCountLabel);
 
         stampListBox = new VBox(6);
+        // 永続保存されたスタンプを復元
+        stamps.addAll(StampStore.loadAll());
         refreshStampListUI();
 
-        textStampCard.getChildren().addAll(createStampBtn, destLbl, destSeg, normalNote, new Separator(), listHeader, stampListBox);
+        Label placeTip = new Label("※ 配置中：ホイールで拡大縮小 / Rキーで90°回転 / Escで解除");
+        placeTip.getStyleClass().add("hint-label");
+        placeTip.setWrapText(true);
+
+        textStampCard.getChildren().addAll(createStampBtn, regImgStampBtn, destLbl, destSeg, normalNote, placeTip, new Separator(), listHeader, stampListBox);
 
         // --- 3G. 左ツールバー選択時の案内 ---
         emptyGuideCard = createCard("ツールガイド", null);
-        Label emptyLbl = new Label("上の描画ツール（ペン・消しゴム・塗りつぶし・スポイト・図形・文字）を選択すると、ここに専用の設定メニューが表示されます。");
+        Label emptyLbl = new Label("上の描画ツール（ペン・消しゴム・塗りつぶし・スポイト・図形・文字・グラデーション）を選択すると、ここに専用の設定メニューが表示されます。");
         emptyLbl.getStyleClass().add("hint-label");
         emptyLbl.setWrapText(true);
         emptyGuideCard.getChildren().add(emptyLbl);
 
         content.getChildren().addAll(
             toolCard, colorCard,
-            penBrushCard, eraserBrushCard, bucketCard, eyedropperCard, shapeCard, textStampCard, emptyGuideCard
+            penBrushCard, eraserBrushCard, bucketCard, gradientCard, eyedropperCard, shapeCard, textStampCard, emptyGuideCard
         );
         setContent(content);
         updatePanelsForTool(RetouchToolbarView.ToolMode.PAN);
@@ -441,6 +508,7 @@ public class PenPanelView extends ScrollPane {
     private void updatePanelsForTool(RetouchToolbarView.ToolMode mode) {
         boolean showColor = (mode == RetouchToolbarView.ToolMode.PEN
             || mode == RetouchToolbarView.ToolMode.BUCKET
+            || mode == RetouchToolbarView.ToolMode.GRADIENT
             || mode == RetouchToolbarView.ToolMode.SHAPE
             || mode == RetouchToolbarView.ToolMode.TEXT);
 
@@ -448,6 +516,7 @@ public class PenPanelView extends ScrollPane {
         setCardVisible(penBrushCard, mode == RetouchToolbarView.ToolMode.PEN);
         setCardVisible(eraserBrushCard, mode == RetouchToolbarView.ToolMode.ERASER);
         setCardVisible(bucketCard, mode == RetouchToolbarView.ToolMode.BUCKET);
+        setCardVisible(gradientCard, mode == RetouchToolbarView.ToolMode.GRADIENT);
         setCardVisible(eyedropperCard, mode == RetouchToolbarView.ToolMode.EYEDROPPER);
         setCardVisible(shapeCard, mode == RetouchToolbarView.ToolMode.SHAPE);
         setCardVisible(textStampCard, mode == RetouchToolbarView.ToolMode.TEXT);
@@ -459,9 +528,10 @@ public class PenPanelView extends ScrollPane {
             case PEN -> "ペン描画中：ドラッグで線を描きます（[ / ] で太さ変更）";
             case ERASER -> "消しゴム中：ドラッグで透明化します（[ / ] で太さ変更）";
             case BUCKET -> "塗りつぶし中：クリックした領域を一括で塗ります";
+            case GRADIENT -> "グラデーション中：始点から終点へドラッグしてください";
             case EYEDROPPER -> "スポイト中：クリックした位置の色を取得します";
-            case SHAPE -> "図形描画中：キャンバス上でドラッグして図形を作成します";
-            case TEXT -> "スタンプを作成、または下の一覧から選んでキャンバスに貼付します";
+            case SHAPE -> "図形描画中：キャンバス上でドラッグ（Shiftで正円・正方形）";
+            case TEXT -> "スタンプを作成・登録し、下の一覧から選んで書き込みます";
             default -> "描画ツールを選ぶとキャンバス上でペイントできます";
         };
         hintLabel.setText(hint);
@@ -490,6 +560,7 @@ public class PenPanelView extends ScrollPane {
             stamps.add(0, stamp);
             enforceStampLimit();
         }
+        StampStore.saveAll(stamps);
         refreshStampListUI();
     }
 
@@ -589,7 +660,18 @@ public class PenPanelView extends ScrollPane {
             pinBtn.setOnMouseClicked(e -> e.consume());
             pinBtn.setOnAction(e -> {
                 stamp.setPinned(pinBtn.isSelected());
+                StampStore.saveAll(stamps);
                 refreshStampListUI();
+            });
+
+            Button savePngBtn = new Button();
+            savePngBtn.setGraphic(Icons.create(Icons.DOWNLOAD, 12));
+            savePngBtn.getStyleClass().add("stamp-mini-btn");
+            savePngBtn.setTooltip(new Tooltip("このスタンプを単体PNG保存"));
+            savePngBtn.setFocusTraversable(false);
+            savePngBtn.setOnMouseClicked(e -> e.consume());
+            savePngBtn.setOnAction(e -> {
+                if (onExportStampPng != null) onExportStampPng.accept(stamp);
             });
 
             Button editBtn = new Button();
@@ -614,10 +696,11 @@ public class PenPanelView extends ScrollPane {
                     if (onSelectTextStamp != null) onSelectTextStamp.accept(null);
                 }
                 stamps.remove(stamp);
+                StampStore.saveAll(stamps);
                 refreshStampListUI();
             });
 
-            card.getChildren().addAll(thumb, info, pinBtn, editBtn, delBtn);
+            card.getChildren().addAll(thumb, info, pinBtn, savePngBtn, editBtn, delBtn);
             stampListBox.getChildren().add(card);
         }
     }
@@ -672,8 +755,15 @@ public class PenPanelView extends ScrollPane {
     public void setOnBucketContiguousChanged(Consumer<Boolean> c) { this.onBucketContiguousChanged = c; }
     public void setOnShapeStrokeWidthChanged(IntConsumer c) { this.onShapeStrokeWidthChanged = c; }
     public void setOnShapeTypeChanged(Consumer<String> c) { this.onShapeTypeChanged = c; }
+    public Color getGradientEndColor() { return gradientEndPicker.getValue(); }
+    public boolean isGradientDither() { return gradientDitherCheck.isSelected(); }
+    public boolean isShapePixelArtMode() { return shapePixelArtCheck.isSelected(); }
+
     public void setOnShapeFilledChanged(Consumer<Boolean> c) { this.onShapeFilledChanged = c; }
+    public void setOnShapePixelArtChanged(Consumer<Boolean> c) { this.onShapePixelArtChanged = c; }
     public void setOnCreateTextStampRequest(Runnable r) { this.onCreateTextStampRequest = r; }
+    public void setOnRegisterImageStampRequest(Runnable r) { this.onRegisterImageStampRequest = r; }
+    public void setOnExportStampPng(Consumer<TextStamp> c) { this.onExportStampPng = c; }
     public void setOnSelectTextStamp(Consumer<TextStamp> c) { this.onSelectTextStamp = c; }
     public void setOnEditTextStamp(Consumer<TextStamp> c) { this.onEditTextStamp = c; }
 }

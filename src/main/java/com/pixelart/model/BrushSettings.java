@@ -10,7 +10,10 @@ public class BrushSettings {
         SQUARE("四角ペン"),
         SOFT_ROUND("ソフトブラシ"),
         SPRAY("スプレー"),
-        DITHER("ディザブラシ");
+        DITHER("ディザブラシ"),
+        DODGE("覆い焼き (明るく)"),
+        BURN("焼き込み (暗く)"),
+        REPLACE_COLOR("色置換 (透過外)");
 
         private final String label;
         BrushType(String label) { this.label = label; }
