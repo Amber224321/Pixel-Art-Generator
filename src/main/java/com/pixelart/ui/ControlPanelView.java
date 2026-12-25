@@ -28,9 +28,28 @@ public class ControlPanelView extends BorderPane {
     private Runnable onConfigChangedListener;
     private Consumer<Boolean> onLayerPixelateToggled;
     private Runnable onApplyToAllLayers;
+    private Consumer<EffectRequest> onApplyDetailedEffect;
     private Consumer<Color> onSwatchPickColor;
     private Consumer<String> onStatusMessage;
     private boolean isUpdating = false;
+
+    public static final class EffectRequest {
+        public final String code;
+        public final double intensity;   // 0.05..2.0
+        public final int param1;         // CRT:間隔 / Bloom:しきい値 / Grain:シード / Chroma:ズレ幅 / Glow:半径 / Shadow:X
+        public final int param2;         // Bloom:半径 / Shadow:Y
+        public final int param3;         // Shadow:ぼかし半径
+        public final Color color;
+
+        public EffectRequest(String code, double intensity, int param1, int param2, int param3, Color color) {
+            this.code = code;
+            this.intensity = intensity;
+            this.param1 = param1;
+            this.param2 = param2;
+            this.param3 = param3;
+            this.color = color;
+        }
+    }
 
     // 対象レイヤー表示バー
     private Label targetLayerLabel;
@@ -159,7 +178,6 @@ public class ControlPanelView extends BorderPane {
 
         // スクロール可能なカードコンテナ
         cardsContainer = new VBox(11);
-        cardsContainer.setPadding(new Insets(11, 13, 16, 13));
         cardsContainer.getStyleClass().add("inspector-content");
 
         cardsContainer.getChildren().addAll(
@@ -171,7 +189,11 @@ public class ControlPanelView extends BorderPane {
             buildImageAdjustCard()
         );
 
-        ScrollPane scrollPane = new ScrollPane(cardsContainer);
+        VBox scrollRoot = new VBox(11, cardsContainer, buildDetailedEffectCard());
+        scrollRoot.setPadding(new Insets(11, 13, 16, 13));
+        scrollRoot.getStyleClass().add("inspector-content");
+
+        ScrollPane scrollPane = new ScrollPane(scrollRoot);
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("inspector-scroll");
@@ -1111,7 +1133,118 @@ public class ControlPanelView extends BorderPane {
 
     public void setOnConfigChangedListener(Runnable listener) { this.onConfigChangedListener = listener; }
     public void setOnLayerPixelateToggled(Consumer<Boolean> listener) { this.onLayerPixelateToggled = listener; }
+    private VBox buildDetailedEffectCard() {
+        VBox card = createCard("エフェクト（詳細設定）", null);
+
+        ComboBox<String> fxCombo = new ComboBox<>();
+        fxCombo.getItems().addAll(
+            "CRT走査線",
+            "ブルーム発光",
+            "グレイン (粒子ノイズ)",
+            "色収差 (RGBズレ)",
+            "境界グロー (ネオン発光)",
+            "紙質感 (ヴィンテージ)",
+            "ドロップシャドウ"
+        );
+        fxCombo.setValue("CRT走査線");
+        fxCombo.setMaxWidth(Double.MAX_VALUE);
+
+        // 1. CRT走査線
+        NumericSliderControl crtStrength = NumericSliderControl.forInt("走査線の濃さ", 10, 95, 35, 35, "%", v -> {});
+        NumericSliderControl crtPitch = NumericSliderControl.forInt("間隔 (ピッチ)", 2, 8, 2, 2, "px", v -> {});
+        VBox crtBox = new VBox(7, crtStrength, crtPitch);
+
+        // 2. ブルーム発光
+        NumericSliderControl bloomThresh = NumericSliderControl.forInt("発光しきい値", 60, 245, 165, 165, "", v -> {});
+        NumericSliderControl bloomStr = NumericSliderControl.forInt("発光強度", 10, 140, 55, 55, "%", v -> {});
+        NumericSliderControl bloomRad = NumericSliderControl.forInt("ぼかし半径", 1, 14, 5, 5, "px", v -> {});
+        VBox bloomBox = new VBox(7, bloomThresh, bloomStr, bloomRad);
+
+        // 3. グレイン
+        NumericSliderControl grainStr = NumericSliderControl.forInt("ノイズ強度", 4, 64, 16, 16, "", v -> {});
+        NumericSliderControl grainSeed = NumericSliderControl.forInt("シード値", 1, 999, 42, 42, "", v -> {});
+        VBox grainBox = new VBox(7, grainStr, grainSeed);
+
+        // 4. 色収差
+        NumericSliderControl chromaShift = NumericSliderControl.forInt("RGBズレ幅", 1, 20, 4, 4, "px", v -> {});
+        VBox chromaBox = new VBox(7, chromaShift);
+
+        // 5. 境界グロー
+        ColorPicker glowColor = new ColorPicker(Color.web("#38BDF8"));
+        glowColor.setMaxWidth(Double.MAX_VALUE);
+        HBox glowColorRow = new HBox(8, makeMinLabel("発光色:"), glowColor);
+        glowColorRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(glowColor, Priority.ALWAYS);
+        NumericSliderControl glowRad = NumericSliderControl.forInt("広がり半径", 1, 16, 6, 6, "px", v -> {});
+        NumericSliderControl glowStr = NumericSliderControl.forInt("発光強度", 15, 140, 90, 90, "%", v -> {});
+        VBox glowBox = new VBox(7, glowColorRow, glowRad, glowStr);
+
+        // 6. 紙質感
+        NumericSliderControl paperStr = NumericSliderControl.forInt("質感の強さ", 20, 180, 100, 100, "%", v -> {});
+        VBox paperBox = new VBox(7, paperStr);
+
+        // 7. ドロップシャドウ
+        ColorPicker shadowColor = new ColorPicker(Color.BLACK);
+        shadowColor.setMaxWidth(Double.MAX_VALUE);
+        HBox shadowColorRow = new HBox(8, makeMinLabel("影の色:"), shadowColor);
+        shadowColorRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(shadowColor, Priority.ALWAYS);
+        NumericSliderControl shOffX = NumericSliderControl.forInt("横オフセット (X)", -20, 20, 6, 6, "px", v -> {});
+        NumericSliderControl shOffY = NumericSliderControl.forInt("縦オフセット (Y)", -20, 20, 6, 6, "px", v -> {});
+        NumericSliderControl shBlur = NumericSliderControl.forInt("ぼかし半径", 0, 14, 4, 4, "px", v -> {});
+        NumericSliderControl shOp = NumericSliderControl.forInt("影の濃さ", 10, 100, 55, 55, "%", v -> {});
+        VBox shadowBox = new VBox(7, shadowColorRow, shOffX, shOffY, shBlur, shOp);
+
+        VBox[] boxes = {crtBox, bloomBox, grainBox, chromaBox, glowBox, paperBox, shadowBox};
+        Runnable syncFxBox = () -> {
+            int idx = fxCombo.getSelectionModel().getSelectedIndex();
+            for (int i = 0; i < boxes.length; i++) {
+                boolean show = (i == idx);
+                boxes[i].setVisible(show);
+                boxes[i].setManaged(show);
+            }
+        };
+        fxCombo.setOnAction(e -> syncFxBox.run());
+        syncFxBox.run();
+
+        Button applyFxBtn = new Button("選択レイヤーにエフェクト適用");
+        applyFxBtn.setGraphic(Icons.create(Icons.SPARKLES, 14));
+        applyFxBtn.getStyleClass().add("primary-button");
+        applyFxBtn.setMaxWidth(Double.MAX_VALUE);
+        applyFxBtn.setTooltip(new Tooltip("現在の詳細パラメータで選択中のレイヤーにエフェクトを適用します（Undo可能）"));
+        applyFxBtn.setOnAction(e -> {
+            if (onApplyDetailedEffect == null) return;
+            int idx = fxCombo.getSelectionModel().getSelectedIndex();
+            EffectRequest req = switch (idx) {
+                case 0 -> new EffectRequest("CRT", crtStrength.getValue() / 100.0, (int) Math.round(crtPitch.getValue()), 0, 0, null);
+                case 1 -> new EffectRequest("BLOOM", bloomStr.getValue() / 100.0, (int) Math.round(bloomThresh.getValue()), (int) Math.round(bloomRad.getValue()), 0, null);
+                case 2 -> new EffectRequest("GRAIN", grainStr.getValue(), (int) Math.round(grainSeed.getValue()), 0, 0, null);
+                case 3 -> new EffectRequest("CHROMA", 1.0, (int) Math.round(chromaShift.getValue()), 0, 0, null);
+                case 4 -> new EffectRequest("GLOW", glowStr.getValue() / 100.0, (int) Math.round(glowRad.getValue()), 0, 0, glowColor.getValue());
+                case 5 -> new EffectRequest("PAPER", paperStr.getValue() / 100.0, 0, 0, 0, null);
+                case 6 -> new EffectRequest("SHADOW", shOp.getValue() / 100.0, (int) Math.round(shOffX.getValue()), (int) Math.round(shOffY.getValue()), (int) Math.round(shBlur.getValue()), shadowColor.getValue());
+                default -> null;
+            };
+            if (req != null) onApplyDetailedEffect.accept(req);
+        });
+
+        Label hint = new Label("※ 適用後にやり直したい場合は「戻す (Ctrl+Z)」で元に戻せます");
+        hint.getStyleClass().add("hint-label");
+        hint.setWrapText(true);
+
+        card.getChildren().addAll(fxCombo, crtBox, bloomBox, grainBox, chromaBox, glowBox, paperBox, shadowBox, applyFxBtn, hint);
+        return card;
+    }
+
+    private Label makeMinLabel(String text) {
+        Label l = new Label(text);
+        l.getStyleClass().add("field-label");
+        l.setMinWidth(Region.USE_PREF_SIZE);
+        return l;
+    }
+
     public void setOnApplyToAllLayers(Runnable listener) { this.onApplyToAllLayers = listener; }
+    public void setOnApplyDetailedEffect(Consumer<EffectRequest> listener) { this.onApplyDetailedEffect = listener; }
     public void setOnSwatchPickColor(Consumer<Color> listener) { this.onSwatchPickColor = listener; }
     public void setOnStatusMessage(Consumer<String> listener) { this.onStatusMessage = listener; }
 }

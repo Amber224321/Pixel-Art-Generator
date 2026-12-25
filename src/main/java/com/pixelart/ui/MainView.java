@@ -199,7 +199,6 @@ public class MainView extends BorderPane {
             }
         });
 
-        ribbonBarView.setOnApplyEffect(this::applyEffectToActiveLayer);
         ribbonBarView.setOnReplaceColor(this::replaceColorOnActiveLayer);
         ribbonBarView.setOnExtractPalette(this::extractPaletteFromCurrentImage);
         ribbonBarView.setOnApplyGradientMap(this::applyGradientMapToActiveLayer);
@@ -284,6 +283,7 @@ public class MainView extends BorderPane {
             statusBarView.setStatus("現在のレイヤーのピクセル化設定を全レイヤーに適用しました");
         });
         inspectorView.getPixelControlPanel().setOnSwatchPickColor(this::setDrawColor);
+        inspectorView.getPixelControlPanel().setOnApplyDetailedEffect(this::applyDetailedEffectToActiveLayer);
         inspectorView.getPixelControlPanel().setOnStatusMessage(msg -> statusBarView.setStatus(msg));
 
         inspectorView.getPenPanel().setOnToolChanged(this::setActiveTool);
@@ -719,32 +719,34 @@ public class MainView extends BorderPane {
         }
     }
 
-    private void applyEffectToActiveLayer(String effectCode) {
+    private void applyDetailedEffectToActiveLayer(ControlPanelView.EffectRequest req) {
         ImageLayer active = documentModel.getActiveLayer();
-        if (active == null || active.isLocked()) {
+        if (active == null || active.isLocked() || req == null) {
             statusBarView.setStatus("エフェクトを適用できるレイヤーがありません（ロックを確認してください）");
             return;
         }
         BufferedImage src = active.getImage();
-        javafx.scene.paint.Color dc = ribbonBarView.getDrawColor();
-        java.awt.Color awtDc = new java.awt.Color((float) dc.getRed(), (float) dc.getGreen(), (float) dc.getBlue());
-        BufferedImage result = switch (effectCode) {
-            case "CRT" -> com.pixelart.processor.EffectsAndColorProcessor.applyCrtScanlines(src);
-            case "BLOOM" -> com.pixelart.processor.EffectsAndColorProcessor.applyBloom(src);
-            case "GRAIN" -> com.pixelart.processor.EffectsAndColorProcessor.applyGrain(src);
-            case "CHROMA" -> com.pixelart.processor.EffectsAndColorProcessor.applyChromaticAberration(src);
-            case "GLOW" -> com.pixelart.processor.EffectsAndColorProcessor.applyEdgeGlow(src, awtDc);
-            case "PAPER" -> com.pixelart.processor.EffectsAndColorProcessor.applyPaperTexture(src);
-            case "SHADOW" -> com.pixelart.processor.EffectsAndColorProcessor.applyDropShadow(src);
+        java.awt.Color awtColor = (req.color != null)
+            ? new java.awt.Color((float) req.color.getRed(), (float) req.color.getGreen(), (float) req.color.getBlue())
+            : java.awt.Color.BLACK;
+
+        BufferedImage result = switch (req.code) {
+            case "CRT" -> com.pixelart.processor.EffectsAndColorProcessor.applyCrtScanlines(src, req.intensity, req.param1);
+            case "BLOOM" -> com.pixelart.processor.EffectsAndColorProcessor.applyBloom(src, req.param1, req.intensity, req.param2);
+            case "GRAIN" -> com.pixelart.processor.EffectsAndColorProcessor.applyGrain(src, (int) Math.round(req.intensity), req.param1);
+            case "CHROMA" -> com.pixelart.processor.EffectsAndColorProcessor.applyChromaticAberration(src, req.param1);
+            case "GLOW" -> com.pixelart.processor.EffectsAndColorProcessor.applyEdgeGlow(src, awtColor, req.param1, req.intensity);
+            case "PAPER" -> com.pixelart.processor.EffectsAndColorProcessor.applyPaperTexture(src, req.intensity);
+            case "SHADOW" -> com.pixelart.processor.EffectsAndColorProcessor.applyDropShadow(src, awtColor, req.param1, req.param2, req.param3, req.intensity);
             default -> null;
         };
-        if (result != null && documentModel.applyToActiveLayer(result, "エフェクト: " + effectCode)) {
+        if (result != null && documentModel.applyToActiveLayer(result, "エフェクト: " + req.code)) {
             dirtyComposite = true;
             dirtyEdit = true;
             inspectorView.getLayerPanel().refresh();
             syncHistoryAndUndoUI();
             runRenderPipeline(false);
-            statusBarView.setStatus("エフェクト (" + effectCode + ") を選択レイヤーに適用しました");
+            statusBarView.setStatus("エフェクト (" + req.code + ") を詳細設定で適用しました");
         }
     }
 

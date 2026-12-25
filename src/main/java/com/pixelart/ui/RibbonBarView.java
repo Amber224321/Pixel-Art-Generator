@@ -20,8 +20,8 @@ import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 
 /**
- * 上部統合リボンUI（全11タブ）：
- * ファイル / 編集 / 選択 / 切り抜き / 変形・整列 / エフェクト / カラー / ガイド / 表示 / テーマ / ヘルプ。
+ * 上部統合リボンUI（全10タブ）：
+ * ファイル / 編集 / 選択 / 切り抜き / 変形・整列 / カラー / ガイド / 表示 / テーマ / ヘルプ。
  * 下段バーの一番左には「移動」ボタンを常時固定表示します。
  */
 public class RibbonBarView extends VBox {
@@ -32,7 +32,6 @@ public class RibbonBarView extends VBox {
         SELECT("選択", Icons.SELECT_RECT),
         CROP("切り抜き", Icons.CROP),
         TRANSFORM("変形・整列", Icons.MOVE_LAYER),
-        EFFECT("エフェクト", Icons.SPARKLES),
         COLOR("カラー", Icons.COLOR_DROP),
         GUIDE("ガイド", Icons.RULER),
         VIEW("表示", Icons.EYE),
@@ -118,7 +117,6 @@ public class RibbonBarView extends VBox {
     private Consumer<Boolean> onRotateLayer90;
     private Consumer<Boolean> onFlipLayer;
 
-    private Consumer<String> onApplyEffect;
     private TriColorConsumer onReplaceColor;
     private Runnable onExtractPalette;
     private BiConsumer<Color, Color> onApplyGradientMap;
@@ -267,7 +265,6 @@ public class RibbonBarView extends VBox {
         tabPanes.put(RibbonTab.SELECT, wrapHorizontalScroll(buildSelectPane()));
         tabPanes.put(RibbonTab.CROP, wrapHorizontalScroll(buildCropPane()));
         tabPanes.put(RibbonTab.TRANSFORM, wrapHorizontalScroll(buildTransformPane()));
-        tabPanes.put(RibbonTab.EFFECT, wrapHorizontalScroll(buildEffectPane()));
         tabPanes.put(RibbonTab.COLOR, wrapHorizontalScroll(buildColorPane()));
         tabPanes.put(RibbonTab.GUIDE, wrapHorizontalScroll(buildGuidePane()));
         tabPanes.put(RibbonTab.VIEW, wrapHorizontalScroll(buildViewPane()));
@@ -474,26 +471,6 @@ public class RibbonBarView extends VBox {
             alLeft, alCenterH, alRight, alTop, alCenterV, alBottom, createDivider(), rotL, rotR, flipH, flipV);
         box.setAlignment(Pos.CENTER_LEFT);
         return box;
-    }
-
-    private HBox buildEffectPane() {
-        Button crtBtn = createEffectBtn("CRT走査線", "CRT", "レトロCRT風の走査線を追加");
-        Button bloomBtn = createEffectBtn("ブルーム発光", "BLOOM", "明るい部分をふんわり発光");
-        Button grainBtn = createEffectBtn("グレイン", "GRAIN", "フィルム風の粒子ノイズを追加");
-        Button chromaBtn = createEffectBtn("色収差", "CHROMA", "RGBズレによるレトロ色収差");
-        Button glowBtn = createEffectBtn("境界グロー", "GLOW", "現在の描画色で透過境界をネオン発光");
-        Button paperBtn = createEffectBtn("紙質感", "PAPER", "ヴィンテージペーパー風の質感を追加");
-        Button shadowBtn = createEffectBtn("ドロップシャドウ", "SHADOW", "透過パーツの後ろに立体的な影を追加");
-
-        HBox box = new HBox(6, crtBtn, bloomBtn, grainBtn, chromaBtn, glowBtn, paperBtn, shadowBtn);
-        box.setAlignment(Pos.CENTER_LEFT);
-        return box;
-    }
-
-    private Button createEffectBtn(String label, String code, String tooltip) {
-        Button b = createIconTextBtn(label, Icons.SPARKLES, tooltip + "（選択中レイヤーに適用）");
-        b.setOnAction(e -> { if (onApplyEffect != null) onApplyEffect.accept(code); });
-        return b;
     }
 
     private HBox buildColorPane() {
@@ -843,7 +820,6 @@ public class RibbonBarView extends VBox {
     public void setOnAlignLayer(Consumer<String> c) { this.onAlignLayer = c; }
     public void setOnRotateLayer90(Consumer<Boolean> c) { this.onRotateLayer90 = c; }
     public void setOnFlipLayer(Consumer<Boolean> c) { this.onFlipLayer = c; }
-    public void setOnApplyEffect(Consumer<String> c) { this.onApplyEffect = c; }
     public void setOnReplaceColor(TriColorConsumer c) { this.onReplaceColor = c; }
     public void setOnExtractPalette(Runnable r) { this.onExtractPalette = r; }
     public void setOnApplyGradientMap(BiConsumer<Color, Color> c) { this.onApplyGradientMap = c; }

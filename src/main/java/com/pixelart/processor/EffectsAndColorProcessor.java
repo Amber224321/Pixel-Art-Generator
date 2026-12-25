@@ -19,19 +19,26 @@ public final class EffectsAndColorProcessor {
 
     /** 1. CRT走査線 */
     public static BufferedImage applyCrtScanlines(BufferedImage src) {
+        return applyCrtScanlines(src, 0.35, 2);
+    }
+
+    public static BufferedImage applyCrtScanlines(BufferedImage src, double intensity, int pitch) {
         BufferedImage out = ImageLayer.copyImage(src);
         int w = out.getWidth(), h = out.getHeight();
         int[] data = ((DataBufferInt) out.getRaster().getDataBuffer()).getData();
+        int step = Math.max(2, Math.min(8, pitch));
+        double factor = 1.0 - Math.max(0.05, Math.min(0.95, intensity));
+        double factorB = Math.min(1.0, factor + 0.04);
         for (int y = 0; y < h; y++) {
-            if ((y & 1) == 1) {
+            if (y % step == step - 1) {
                 int row = y * w;
                 for (int x = 0; x < w; x++) {
                     int p = data[row + x];
                     int a = (p >>> 24) & 0xFF;
                     if (a == 0) continue;
-                    int r = (int) (((p >>> 16) & 0xFF) * 0.68);
-                    int g = (int) (((p >>> 8) & 0xFF) * 0.68);
-                    int b = (int) ((p & 0xFF) * 0.72);
+                    int r = (int) (((p >>> 16) & 0xFF) * factor);
+                    int g = (int) (((p >>> 8) & 0xFF) * factor);
+                    int b = (int) ((p & 0xFF) * factorB);
                     data[row + x] = (a << 24) | (r << 16) | (g << 8) | b;
                 }
             }
@@ -41,10 +48,16 @@ public final class EffectsAndColorProcessor {
 
     /** 2. ブルーム発光（明るい部分をふんわり発光） */
     public static BufferedImage applyBloom(BufferedImage src) {
+        int rad = Math.max(2, Math.min(8, Math.min(src.getWidth(), src.getHeight()) / 60));
+        return applyBloom(src, 165, 0.55, rad);
+    }
+
+    public static BufferedImage applyBloom(BufferedImage src, int lumThreshold, double intensity, int radius) {
         BufferedImage out = ImageLayer.copyImage(src);
         int w = out.getWidth(), h = out.getHeight();
         int[] srcData = ((DataBufferInt) ImageLayer.ensureIntArgb(src).getRaster().getDataBuffer()).getData();
         int[] bright = new int[srcData.length];
+        int th = Math.max(40, Math.min(250, lumThreshold));
 
         for (int i = 0; i < srcData.length; i++) {
             int p = srcData[i];
@@ -52,14 +65,15 @@ public final class EffectsAndColorProcessor {
             if (a < 20) continue;
             int r = (p >>> 16) & 0xFF, g = (p >>> 8) & 0xFF, b = p & 0xFF;
             int lum = (r * 299 + g * 587 + b * 114) / 1000;
-            if (lum > 165) {
+            if (lum > th) {
                 bright[i] = p;
             }
         }
 
-        int rad = Math.max(2, Math.min(8, Math.min(w, h) / 60));
+        int rad = Math.max(1, Math.min(16, radius));
         int[] blurred = boxBlurArgb(bright, w, h, rad);
         int[] dst = ((DataBufferInt) out.getRaster().getDataBuffer()).getData();
+        double str = Math.max(0.05, Math.min(1.5, intensity));
 
         for (int i = 0; i < dst.length; i++) {
             int base = dst[i];
@@ -67,11 +81,11 @@ public final class EffectsAndColorProcessor {
             int ga = (glow >>> 24) & 0xFF;
             if (ga == 0) continue;
             int ba = (base >>> 24) & 0xFF;
-            double f = (ga / 255.0) * 0.55;
+            double f = (ga / 255.0) * str;
             int r = clamp((int) (((base >>> 16) & 0xFF) + ((glow >>> 16) & 0xFF) * f));
             int g = clamp((int) (((base >>> 8) & 0xFF) + ((glow >>> 8) & 0xFF) * f));
             int b = clamp((int) ((base & 0xFF) + (glow & 0xFF) * f));
-            int a = Math.max(ba, (int) (ga * 0.65));
+            int a = Math.max(ba, clamp((int) (ga * Math.min(1.0, str * 1.1))));
             dst[i] = (a << 24) | (r << 16) | (g << 8) | b;
         }
         return out;
@@ -79,14 +93,20 @@ public final class EffectsAndColorProcessor {
 
     /** 3. グレイン（レトロフィルムノイズ） */
     public static BufferedImage applyGrain(BufferedImage src) {
+        return applyGrain(src, 16, 42L);
+    }
+
+    public static BufferedImage applyGrain(BufferedImage src, int strength, long seed) {
         BufferedImage out = ImageLayer.copyImage(src);
         int[] data = ((DataBufferInt) out.getRaster().getDataBuffer()).getData();
-        Random rnd = new Random(42L);
+        Random rnd = new Random(seed);
+        int s = Math.max(2, Math.min(80, strength));
+        int span = s * 2 + 1;
         for (int i = 0; i < data.length; i++) {
             int p = data[i];
             int a = (p >>> 24) & 0xFF;
             if (a == 0) continue;
-            int n = rnd.nextInt(33) - 16;
+            int n = rnd.nextInt(span) - s;
             int r = clamp(((p >>> 16) & 0xFF) + n);
             int g = clamp(((p >>> 8) & 0xFF) + n);
             int b = clamp((p & 0xFF) + n);
@@ -97,12 +117,17 @@ public final class EffectsAndColorProcessor {
 
     /** 4. 色収差（RGBズレ） */
     public static BufferedImage applyChromaticAberration(BufferedImage src) {
+        int shift = Math.max(2, Math.min(10, src.getWidth() / 120));
+        return applyChromaticAberration(src, shift);
+    }
+
+    public static BufferedImage applyChromaticAberration(BufferedImage src, int shiftPx) {
         BufferedImage in = ImageLayer.ensureIntArgb(src);
         int w = in.getWidth(), h = in.getHeight();
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         int[] s = ((DataBufferInt) in.getRaster().getDataBuffer()).getData();
         int[] d = ((DataBufferInt) out.getRaster().getDataBuffer()).getData();
-        int shift = Math.max(2, Math.min(10, w / 120));
+        int shift = Math.max(1, Math.min(24, shiftPx));
 
         for (int y = 0; y < h; y++) {
             int row = y * w;
@@ -126,6 +151,11 @@ public final class EffectsAndColorProcessor {
 
     /** 5. 境界グロー（透過エッジにネオン発光） */
     public static BufferedImage applyEdgeGlow(BufferedImage src, Color glowColor) {
+        int rad = Math.max(2, Math.min(10, Math.min(src.getWidth(), src.getHeight()) / 50));
+        return applyEdgeGlow(src, glowColor, rad, 0.9);
+    }
+
+    public static BufferedImage applyEdgeGlow(BufferedImage src, Color glowColor, int radius, double intensity) {
         BufferedImage in = ImageLayer.ensureIntArgb(src);
         int w = in.getWidth(), h = in.getHeight();
         int[] s = ((DataBufferInt) in.getRaster().getDataBuffer()).getData();
@@ -138,8 +168,9 @@ public final class EffectsAndColorProcessor {
             int a = (s[i] >>> 24) & 0xFF;
             if (a > 20) mask[i] = (a << 24) | (gr << 16) | (gg << 8) | gb;
         }
-        int rad = Math.max(2, Math.min(10, Math.min(w, h) / 50));
+        int rad = Math.max(1, Math.min(18, radius));
         int[] blurred = boxBlurArgb(mask, w, h, rad);
+        double str = Math.max(0.1, Math.min(1.5, intensity));
 
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         int[] d = ((DataBufferInt) out.getRaster().getDataBuffer()).getData();
@@ -152,7 +183,7 @@ public final class EffectsAndColorProcessor {
                 int gl = blurred[i];
                 int ga = (gl >>> 24) & 0xFF;
                 if (ba == 0) {
-                    d[i] = (clamp((int) (ga * 0.9)) << 24) | (gr << 16) | (gg << 8) | gb;
+                    d[i] = (clamp((int) (ga * str)) << 24) | (gr << 16) | (gg << 8) | gb;
                 } else {
                     d[i] = base;
                 }
@@ -163,21 +194,30 @@ public final class EffectsAndColorProcessor {
 
     /** 6. 紙質感（ヴィンテージペーパー風） */
     public static BufferedImage applyPaperTexture(BufferedImage src) {
+        return applyPaperTexture(src, 1.0);
+    }
+
+    public static BufferedImage applyPaperTexture(BufferedImage src, double intensity) {
         BufferedImage out = ImageLayer.copyImage(src);
         int w = out.getWidth(), h = out.getHeight();
         int[] d = ((DataBufferInt) out.getRaster().getDataBuffer()).getData();
         Random rnd = new Random(777L);
+        double str = Math.max(0.1, Math.min(2.0, intensity));
+        int grainRange = Math.max(2, (int) Math.round(7 * str));
+        int warmR = (int) Math.round(6 * str);
+        int warmG = (int) Math.round(2 * str);
+        int warmB = (int) Math.round(-6 * str);
         for (int y = 0; y < h; y++) {
-            int fiber = ((y % 7 == 0) ? 5 : 0);
+            int fiber = ((y % 7 == 0) ? (int) Math.round(5 * str) : 0);
             int row = y * w;
             for (int x = 0; x < w; x++) {
                 int p = d[row + x];
                 int a = (p >>> 24) & 0xFF;
                 if (a == 0) continue;
-                int grain = rnd.nextInt(15) - 7 + fiber;
-                int r = clamp(((p >>> 16) & 0xFF) + grain + 6);
-                int g = clamp(((p >>> 8) & 0xFF) + grain + 2);
-                int b = clamp((p & 0xFF) + grain - 6);
+                int grain = rnd.nextInt(grainRange * 2 + 1) - grainRange + fiber;
+                int r = clamp(((p >>> 16) & 0xFF) + grain + warmR);
+                int g = clamp(((p >>> 8) & 0xFF) + grain + warmG);
+                int b = clamp((p & 0xFF) + grain + warmB);
                 d[row + x] = (a << 24) | (r << 16) | (g << 8) | b;
             }
         }
@@ -186,25 +226,36 @@ public final class EffectsAndColorProcessor {
 
     /** 7. ドロップシャドウ（透過要素の後ろに立体影） */
     public static BufferedImage applyDropShadow(BufferedImage src) {
+        int off = Math.max(3, Math.min(14, Math.min(src.getWidth(), src.getHeight()) / 45));
+        return applyDropShadow(src, Color.BLACK, off, off, Math.max(2, off / 2), 0.55);
+    }
+
+    public static BufferedImage applyDropShadow(BufferedImage src, Color shadowColor, int offsetX, int offsetY, int blurRadius, double opacity) {
         BufferedImage in = ImageLayer.ensureIntArgb(src);
         int w = in.getWidth(), h = in.getHeight();
-        int off = Math.max(3, Math.min(14, Math.min(w, h) / 45));
         int[] s = ((DataBufferInt) in.getRaster().getDataBuffer()).getData();
         int[] shadow = new int[s.length];
+        int sr = shadowColor != null ? shadowColor.getRed() : 0;
+        int sg = shadowColor != null ? shadowColor.getGreen() : 0;
+        int sb = shadowColor != null ? shadowColor.getBlue() : 0;
+        int rgb = (sr << 16) | (sg << 8) | sb;
+        double op = Math.max(0.05, Math.min(1.0, opacity));
 
         for (int y = 0; y < h; y++) {
-            int sy = y - off;
-            if (sy < 0) continue;
+            int sy = y - offsetY;
+            if (sy < 0 || sy >= h) continue;
             for (int x = 0; x < w; x++) {
-                int sx = x - off;
-                if (sx < 0) continue;
+                int sx = x - offsetX;
+                if (sx < 0 || sx >= w) continue;
                 int a = (s[sy * w + sx] >>> 24) & 0xFF;
                 if (a > 10) {
-                    shadow[y * w + x] = ((int) (a * 0.55) << 24);
+                    shadow[y * w + x] = (clamp((int) (a * op)) << 24) | rgb;
                 }
             }
         }
-        shadow = boxBlurArgb(shadow, w, h, Math.max(2, off / 2));
+        if (blurRadius > 0) {
+            shadow = boxBlurArgb(shadow, w, h, Math.min(16, blurRadius));
+        }
 
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         int[] d = ((DataBufferInt) out.getRaster().getDataBuffer()).getData();
