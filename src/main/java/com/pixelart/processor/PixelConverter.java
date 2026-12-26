@@ -281,7 +281,27 @@ public class PixelConverter {
         return dest;
     }
 
-    private static BufferedImage areaAverageScale(BufferedImage src, int targetW, int targetH) {
+    private static BufferedImage toBufferedImage(int[] data, int w, int h) {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        int[] dst = ((java.awt.image.DataBufferInt) img.getRaster().getDataBuffer()).getData();
+        System.arraycopy(data, 0, dst, 0, Math.min(data.length, dst.length));
+        return img;
+    }
+
+    private static int[] extractIntArgb(BufferedImage src) {
+        BufferedImage argb = com.pixelart.model.ImageLayer.ensureIntArgb(src);
+        return ((java.awt.image.DataBufferInt) argb.getRaster().getDataBuffer()).getData();
+    }
+
+    public static BufferedImage areaAverageScale(BufferedImage src, int targetW, int targetH) {
+        if (NativeCore.isAvailable()) {
+            int[] out = NativeCore.tryAreaAverageScale(extractIntArgb(src), src.getWidth(), src.getHeight(), targetW, targetH);
+            if (out != null && out.length == targetW * targetH) return toBufferedImage(out, targetW, targetH);
+        }
+        return areaAverageScaleJava(src, targetW, targetH);
+    }
+
+    public static BufferedImage areaAverageScaleJava(BufferedImage src, int targetW, int targetH) {
         BufferedImage dest = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB);
         int srcW = src.getWidth();
         int srcH = src.getHeight();
@@ -329,7 +349,15 @@ public class PixelConverter {
      * メディアン（中央値）サンプリング：
      * ブロック内の中間色混ざりを防ぎ、線画や輪郭を滲ませずに縮小します。
      */
-    private static BufferedImage medianScale(BufferedImage src, int targetW, int targetH) {
+    public static BufferedImage medianScale(BufferedImage src, int targetW, int targetH) {
+        if (NativeCore.isAvailable()) {
+            int[] out = NativeCore.tryMedianScale(extractIntArgb(src), src.getWidth(), src.getHeight(), targetW, targetH);
+            if (out != null && out.length == targetW * targetH) return toBufferedImage(out, targetW, targetH);
+        }
+        return medianScaleJava(src, targetW, targetH);
+    }
+
+    public static BufferedImage medianScaleJava(BufferedImage src, int targetW, int targetH) {
         BufferedImage dest = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB);
         int srcW = src.getWidth();
         int srcH = src.getHeight();
@@ -453,7 +481,15 @@ public class PixelConverter {
      * Lanczos-2 分離可能リサンプリング：
      * 写真や細密イラストのディテールとエッジのキレを残して高精細に縮小します。
      */
-    private static BufferedImage lanczosScale(BufferedImage src, int targetW, int targetH) {
+    public static BufferedImage lanczosScale(BufferedImage src, int targetW, int targetH) {
+        if (NativeCore.isAvailable()) {
+            int[] out = NativeCore.tryLanczosScale(extractIntArgb(src), src.getWidth(), src.getHeight(), targetW, targetH);
+            if (out != null && out.length == targetW * targetH) return toBufferedImage(out, targetW, targetH);
+        }
+        return lanczosScaleJava(src, targetW, targetH);
+    }
+
+    public static BufferedImage lanczosScaleJava(BufferedImage src, int targetW, int targetH) {
         int srcW = src.getWidth();
         int srcH = src.getHeight();
         double radius = 2.0;

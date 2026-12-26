@@ -86,17 +86,53 @@ public final class NativeCore {
      * Rust高速セパラブルボックスブラー。利用不可・失敗時は null を返します。
      */
     public static int[] tryBoxBlurArgb(int[] srcArgb, int width, int height, int radius) {
-        if (!AVAILABLE || srcArgb == null || width <= 0 || height <= 0 || radius < 0) {
-            return null;
-        }
-        try {
-            return boxBlurArgb(srcArgb, width, height, radius);
-        } catch (Throwable t) {
-            return null;
-        }
+        if (!AVAILABLE || srcArgb == null || width <= 0 || height <= 0 || radius < 0) return null;
+        try { return boxBlurArgb(srcArgb, width, height, radius); } catch (Throwable t) { return null; }
+    }
+
+    public static int[] tryAreaAverageScale(int[] srcArgb, int srcW, int srcH, int dstW, int dstH) {
+        if (!AVAILABLE || srcArgb == null || srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return null;
+        try { return areaAverageScale(srcArgb, srcW, srcH, dstW, dstH); } catch (Throwable t) { return null; }
+    }
+
+    public static int[] tryMedianScale(int[] srcArgb, int srcW, int srcH, int dstW, int dstH) {
+        if (!AVAILABLE || srcArgb == null || srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return null;
+        try { return medianScale(srcArgb, srcW, srcH, dstW, dstH); } catch (Throwable t) { return null; }
+    }
+
+    public static int[] tryLanczosScale(int[] srcArgb, int srcW, int srcH, int dstW, int dstH) {
+        if (!AVAILABLE || srcArgb == null || srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return null;
+        try { return lanczosScale(srcArgb, srcW, srcH, dstW, dstH); } catch (Throwable t) { return null; }
+    }
+
+    public static int[] tryEdgePreservingDenoise(int[] srcArgb, int width, int height, double strength) {
+        if (!AVAILABLE || srcArgb == null || width <= 0 || height <= 0) return null;
+        try { return edgePreservingDenoise(srcArgb, width, height, strength); } catch (Throwable t) { return null; }
+    }
+
+    public static int[] trySimpleQuantize(int[] srcArgb, int[] paletteRgb) {
+        if (!AVAILABLE || srcArgb == null || paletteRgb == null || paletteRgb.length == 0) return null;
+        try { return simpleQuantize(srcArgb, paletteRgb); } catch (Throwable t) { return null; }
+    }
+
+    public static int[] tryFloydSteinbergDither(int[] srcArgb, int width, int height, int[] paletteRgb, float strength) {
+        if (!AVAILABLE || srcArgb == null || paletteRgb == null || paletteRgb.length == 0 || width <= 0 || height <= 0) return null;
+        try { return floydSteinbergDither(srcArgb, width, height, paletteRgb, strength); } catch (Throwable t) { return null; }
     }
 
     private static native int[] kmeansExtractPalette(int[] argbPixels, int width, int height, int kColors);
 
     private static native int[] boxBlurArgb(int[] srcArgb, int width, int height, int radius);
+
+    private static native int[] areaAverageScale(int[] srcArgb, int srcW, int srcH, int dstW, int dstH);
+
+    private static native int[] medianScale(int[] srcArgb, int srcW, int srcH, int dstW, int dstH);
+
+    private static native int[] lanczosScale(int[] srcArgb, int srcW, int srcH, int dstW, int dstH);
+
+    private static native int[] edgePreservingDenoise(int[] srcArgb, int width, int height, double strength);
+
+    private static native int[] simpleQuantize(int[] srcArgb, int[] paletteRgb);
+
+    private static native int[] floydSteinbergDither(int[] srcArgb, int width, int height, int[] paletteRgb, float strength);
 }

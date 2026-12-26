@@ -73,7 +73,25 @@ public class DitherProcessor {
         return applySimpleQuantization(input, palette);
     }
 
-    private static BufferedImage applySimpleQuantization(BufferedImage input, ColorPalette palette) {
+    public static BufferedImage applySimpleQuantization(BufferedImage input, ColorPalette palette) {
+        if (input == null) return null;
+        int width = input.getWidth();
+        int height = input.getHeight();
+        if (NativeCore.isAvailable() && palette != null && palette.getColors().length > 0) {
+            BufferedImage argb = com.pixelart.model.ImageLayer.ensureIntArgb(input);
+            int[] in = ((java.awt.image.DataBufferInt) argb.getRaster().getDataBuffer()).getData();
+            int[] out = NativeCore.trySimpleQuantize(in, palette.getColors());
+            if (out != null && out.length == in.length) {
+                BufferedImage output = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                int[] dst = ((java.awt.image.DataBufferInt) output.getRaster().getDataBuffer()).getData();
+                System.arraycopy(out, 0, dst, 0, out.length);
+                return output;
+            }
+        }
+        return applySimpleQuantizationJava(input, palette);
+    }
+
+    public static BufferedImage applySimpleQuantizationJava(BufferedImage input, ColorPalette palette) {
         if (input == null) return null;
         int width = input.getWidth();
         int height = input.getHeight();
@@ -94,7 +112,24 @@ public class DitherProcessor {
         return output;
     }
 
-    private static BufferedImage applyFloydSteinberg(BufferedImage input, ColorPalette palette, float strength) {
+    public static BufferedImage applyFloydSteinberg(BufferedImage input, ColorPalette palette, float strength) {
+        int width = input.getWidth();
+        int height = input.getHeight();
+        if (NativeCore.isAvailable() && palette != null && palette.getColors().length > 0) {
+            BufferedImage argb = com.pixelart.model.ImageLayer.ensureIntArgb(input);
+            int[] in = ((java.awt.image.DataBufferInt) argb.getRaster().getDataBuffer()).getData();
+            int[] out = NativeCore.tryFloydSteinbergDither(in, width, height, palette.getColors(), strength);
+            if (out != null && out.length == in.length) {
+                BufferedImage output = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                int[] dst = ((java.awt.image.DataBufferInt) output.getRaster().getDataBuffer()).getData();
+                System.arraycopy(out, 0, dst, 0, out.length);
+                return output;
+            }
+        }
+        return applyFloydSteinbergJava(input, palette, strength);
+    }
+
+    public static BufferedImage applyFloydSteinbergJava(BufferedImage input, ColorPalette palette, float strength) {
         int width = input.getWidth();
         int height = input.getHeight();
 

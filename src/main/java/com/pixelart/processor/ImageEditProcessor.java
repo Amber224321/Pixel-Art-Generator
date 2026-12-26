@@ -230,7 +230,23 @@ public final class ImageEditProcessor {
      * 高速エッジ保持ノイズ除去（3x3 簡易バイラテラルフィルタ）。
      * 輪郭（色差が大きい隣接ピクセル）を保ちつつ平坦領域のノイズを平滑化します。
      */
-    private static BufferedImage applyEdgePreservingDenoise(BufferedImage src, double strength) {
+    public static BufferedImage applyEdgePreservingDenoise(BufferedImage src, double strength) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        int[] in = ((DataBufferInt) src.getRaster().getDataBuffer()).getData();
+        if (NativeCore.isAvailable()) {
+            int[] nativeOut = NativeCore.tryEdgePreservingDenoise(in, w, h, strength);
+            if (nativeOut != null && nativeOut.length == in.length) {
+                BufferedImage dest = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+                int[] out = ((DataBufferInt) dest.getRaster().getDataBuffer()).getData();
+                System.arraycopy(nativeOut, 0, out, 0, nativeOut.length);
+                return dest;
+            }
+        }
+        return applyEdgePreservingDenoiseJava(src, strength);
+    }
+
+    public static BufferedImage applyEdgePreservingDenoiseJava(BufferedImage src, double strength) {
         int w = src.getWidth();
         int h = src.getHeight();
         BufferedImage dest = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
@@ -286,7 +302,23 @@ public final class ImageEditProcessor {
     /**
      * 分離可能スライディングウィンドウによる O(N) 高速ガウス近似ぼかし（2パス）。
      */
-    private static BufferedImage applyFastBlur(BufferedImage src, int radius) {
+    public static BufferedImage applyFastBlur(BufferedImage src, int radius) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        int[] in = ((DataBufferInt) src.getRaster().getDataBuffer()).getData();
+        if (NativeCore.isAvailable()) {
+            int[] nativeOut = NativeCore.tryBoxBlurArgb(in, w, h, radius);
+            if (nativeOut != null && nativeOut.length == in.length) {
+                BufferedImage dest = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+                int[] out = ((DataBufferInt) dest.getRaster().getDataBuffer()).getData();
+                System.arraycopy(nativeOut, 0, out, 0, nativeOut.length);
+                return dest;
+            }
+        }
+        return applyFastBlurJava(src, radius);
+    }
+
+    public static BufferedImage applyFastBlurJava(BufferedImage src, int radius) {
         int w = src.getWidth();
         int h = src.getHeight();
         int[] in = ((DataBufferInt) src.getRaster().getDataBuffer()).getData();
