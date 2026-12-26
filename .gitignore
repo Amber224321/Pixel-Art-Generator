@@ -3,6 +3,9 @@
 build/
 !gradle/wrapper/gradle-wrapper.jar
 
+# Rust build artifacts
+native/pixelart_core/target/
+
 # IDE / Editor
 .idea/
 *.iml

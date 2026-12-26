@@ -384,6 +384,17 @@ public final class EffectsAndColorProcessor {
     }
 
     private static int[] boxBlurArgb(int[] src, int w, int h, int radius) {
+        // Rust ネイティブコア（並列処理）が利用可能なら優先使用
+        if (NativeCore.isAvailable()) {
+            int[] nativeOut = NativeCore.tryBoxBlurArgb(src, w, h, radius);
+            if (nativeOut != null && nativeOut.length == src.length) {
+                return nativeOut;
+            }
+        }
+        return boxBlurArgbJava(src, w, h, radius);
+    }
+
+    public static int[] boxBlurArgbJava(int[] src, int w, int h, int radius) {
         int[] tmp = new int[src.length];
         int[] dst = new int[src.length];
         int span = radius * 2 + 1;

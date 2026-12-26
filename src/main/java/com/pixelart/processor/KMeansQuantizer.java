@@ -1,7 +1,9 @@
 package com.pixelart.processor;
 
 import com.pixelart.model.ColorPalette;
+import com.pixelart.model.ImageLayer;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -9,6 +11,27 @@ import java.util.Random;
 public class KMeansQuantizer {
 
     public static ColorPalette extractPalette(BufferedImage image, int kColors) {
+        if (image == null || kColors <= 0) {
+            return new ColorPalette(new int[0]);
+        }
+
+        int width = image.getWidth();
+        int height = image.getHeight();
+
+        // Rust ネイティブコア（並列処理）が利用可能なら優先使用
+        if (NativeCore.isAvailable()) {
+            BufferedImage argbImg = ImageLayer.ensureIntArgb(image);
+            int[] data = ((DataBufferInt) argbImg.getRaster().getDataBuffer()).getData();
+            int[] nativePalette = NativeCore.tryKMeansExtractPalette(data, width, height, kColors);
+            if (nativePalette != null && nativePalette.length > 0) {
+                return new ColorPalette(nativePalette);
+            }
+        }
+
+        return extractPaletteJava(image, kColors);
+    }
+
+    public static ColorPalette extractPaletteJava(BufferedImage image, int kColors) {
         if (image == null || kColors <= 0) {
             return new ColorPalette(new int[0]);
         }

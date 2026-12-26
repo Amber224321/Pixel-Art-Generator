@@ -1243,7 +1243,7 @@ public class MainView extends BorderPane {
         dlg.initOwner(primaryStage);
         dlg.setTitle("バージョン情報");
         dlg.setHeaderText("Pixel Art Generator");
-        dlg.setContentText("Java / JavaFX 製 ドット絵変換・レイヤー編集・GIF作成スタジオ\nレイヤー別ピクセル化・18種図形・テキストスタンプ対応");
+        dlg.setContentText("Java / JavaFX 製 ドット絵変換・レイヤー編集・GIF作成スタジオ\nレイヤー別ピクセル化・18種図形・テキストスタンプ対応\n高速化エンジン: " + com.pixelart.processor.NativeCore.getLoadInfo());
         if (getScene() != null) dlg.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
         dlg.showAndWait();
     }
